@@ -1,16 +1,7 @@
-let adminMod;
-let getAuth;
+const GOOGLE_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 
-async function loadFirebase() {
-  if (!adminMod) {
-    const imported = await import('firebase-admin');
-    adminMod = imported.default ?? imported;
-    ({ getAuth } = await import('firebase-admin/auth'));
-  }
-  return { admin: adminMod, getAuth };
-}
-
-let app;
+let certCache = { certs: null, expiresAt: 0 };
 
 export function isFirebaseAdminConfigured() {
   return Boolean(
@@ -20,36 +11,52 @@ export function isFirebaseAdminConfigured() {
   );
 }
 
-function normalizePrivateKey(key) {
-  if (!key) return key;
-  let normalized = key.trim();
-  if (
-    (normalized.startsWith('"') && normalized.endsWith('"')) ||
-    (normalized.startsWith("'") && normalized.endsWith("'"))
-  ) {
-    normalized = normalized.slice(1, -1).trim();
+function authError(message, status = 401) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+async function googleCerts() {
+  if (certCache.certs && Date.now() < certCache.expiresAt) return certCache.certs;
+  const response = await fetch(GOOGLE_CERTS_URL);
+  if (!response.ok) {
+    throw authError('Google sign-in certificates could not be loaded', 503);
   }
-  return normalized.replace(/\\n/g, '\n');
+  const certs = await response.json();
+  const maxAge = Number((response.headers.get('cache-control') || '').match(/max-age=(\d+)/)?.[1] || 3600);
+  certCache = { certs, expiresAt: Date.now() + maxAge * 1000 };
+  return certs;
 }
 
 export async function verifyFirebaseIdToken(idToken) {
-  if (!isFirebaseAdminConfigured()) {
-    const error = new Error('Google sign-in is not configured on the server');
-    error.status = 503;
-    throw error;
+  const projectId = process.env.FIREBASE_PROJECT_ID;
+  if (!projectId) {
+    throw authError('Google sign-in is not configured on the server', 503);
   }
-  const { admin, getAuth: getAuthFn } = await loadFirebase();
-  const existingApps = admin.getApps?.() || [];
-  if (existingApps.length > 0) {
-    app = existingApps[0];
-  } else if (!app) {
-    app = admin.initializeApp({
-      credential: admin.cert({
-        projectId: process.env.FIREBASE_PROJECT_ID,
-        clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-        privateKey: normalizePrivateKey(process.env.FIREBASE_PRIVATE_KEY),
-      }),
+
+  const { decodeProtectedHeader, importX509, jwtVerify } = await import('jose');
+  let header;
+  try {
+    header = decodeProtectedHeader(idToken);
+  } catch {
+    throw authError('Invalid Google token');
+  }
+  if (!header?.kid) throw authError('Invalid Google token');
+
+  const certs = await googleCerts();
+  const certificate = certs[header.kid];
+  if (!certificate) throw authError('Google token signing key was not found');
+
+  try {
+    const key = await importX509(certificate, 'RS256');
+    const { payload } = await jwtVerify(idToken, key, {
+      issuer: `https://securetoken.google.com/${projectId}`,
+      audience: projectId,
     });
+    return { ...payload, uid: payload.sub || payload.user_id };
+  } catch (err) {
+    console.error('Google token verification failed:', err.message);
+    throw authError('Google sign-in could not be verified');
   }
-  return getAuthFn(app).verifyIdToken(idToken);
 }
