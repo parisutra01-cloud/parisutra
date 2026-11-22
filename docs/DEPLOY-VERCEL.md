@@ -71,14 +71,17 @@ Click **Deploy**. When finished:
 - Storefront: `https://YOUR-PROJECT.vercel.app`
 - Health check: `https://YOUR-PROJECT.vercel.app/api/health`
 
-### 5. Seed Atlas (once)
+### 5. Initial content on Atlas (once)
 
-From your machine (not on Vercel):
+`npm run seed` is destructive and **local-only**: it refuses Atlas and every remote database (see
+"Seeding a local database" in the README). For a new Atlas database, run this from your machine (not on
+Vercel):
 
 ```bash
-MONGODB_URI="your-atlas-uri" JWT_SECRET="your-secret" npm run seed -w server
-MONGODB_URI="your-atlas-uri" JWT_SECRET="your-secret" npm run seed:cms -w server
+MONGODB_URI="your-atlas-uri" npm run seed:cms -w server   # sample CMS content; skips if banners exist
 ```
+
+Then follow [MONGODB-ATLAS.md §6](./MONGODB-ATLAS.md) for the catalog and the first admin account.
 
 ### 6. Firebase & Google Auth (production)
 

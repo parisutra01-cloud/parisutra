@@ -37,14 +37,23 @@ Restart the API after changing env vars.
 
 ## 6. Seed data (first time on Atlas)
 
-From the repo root:
+`npm run seed` is a **local-development-only** script. It deletes all orders, products and categories, so
+it **always refuses Atlas** (`mongodb+srv://`) and any other remote database. See "Seeding a local database"
+in the README.
+
+For a new Atlas database:
 
 ```bash
-npm run seed -w server
+# Inserts sample banners, announcements, FAQs, homepage sections and a blog post.
+# Skips if any banner already exists.
 npm run seed:cms -w server
 ```
 
-Default admin (from seed): see `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` in `.env.example`.
+- **Catalog:** add products in the admin panel. `npm run seed:catalog -w server` is local-only too: it
+  overwrites matching products, so it refuses Atlas and every remote database (see "Loading the sample
+  catalog into a local database" in the README).
+- **First admin:** register an account on the storefront, then set that user's `role` to `admin` in
+  Atlas → **Browse Collections** → `users`. No admin account or password is created automatically.
 
 ## Verify connection
 
@@ -60,4 +69,4 @@ You should see `MongoDB connected (arc_legacy @ ...)`.
 |--------|-----|
 | `MongoServerSelectionError` / timeout | Check **Network Access** IP allowlist; cluster not paused |
 | `bad auth` | Wrong user/password; URL-encode password in URI |
-| Empty storefront | Run `npm run seed -w server` on the Atlas database |
+| Empty storefront | Add products in the admin panel (see section 6). `npm run seed` refuses Atlas by design |

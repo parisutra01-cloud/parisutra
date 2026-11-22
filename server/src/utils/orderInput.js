@@ -352,6 +352,15 @@ export function toOrderDetail(o) {
       razorpayOrderId: o.razorpayOrderId ?? null,
       razorpayPaymentId: o.razorpayPaymentId ?? null,
     },
+    // Admin only (QA-04): who recorded cash on delivery, and when. null when nothing was recorded.
+    paymentRecord: o.paidAt || o.paymentRecordedBy
+      ? {
+        paidAt: o.paidAt ?? null,
+        recordedBy: o.paymentRecordedBy && typeof o.paymentRecordedBy === 'object' && o.paymentRecordedBy._id
+          ? { _id: o.paymentRecordedBy._id, name: o.paymentRecordedBy.name ?? null, email: o.paymentRecordedBy.email ?? null }
+          : (o.paymentRecordedBy ? { _id: o.paymentRecordedBy, name: null, email: null } : null),
+      }
+      : null,
     stockReservation: r?.reservedAt
       ? {
         recorded: true,

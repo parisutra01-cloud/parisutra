@@ -70,13 +70,29 @@ const REPORTS_SUBLINKS = [
  * refresh / direct link).
  */
 export default function AdminLayout() {
-  const { user, loading } = useAuth();
+  const { user, loading, sessionError, retrySession } = useAuth();
   const location = useLocation();
 
   if (loading) {
     return (
       <div role="status" aria-live="polite" className="flex min-h-screen items-center justify-center bg-[#FDF8F6] text-sm text-[#6E565C]">
         Checking access…
+      </div>
+    );
+  }
+  if (!user && sessionError) {
+    // QA-12: the session couldn't be verified for a temporary reason. Keep the admin signed in (the token
+    // is kept) and offer a retry, instead of sending them to the login page.
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#FDF8F6] p-4">
+        <div role="alert" data-testid="session-unavailable" className="max-w-md rounded-2xl border border-amber-300 bg-white p-6 text-sm text-[#4A3439] shadow-sm">
+          <h1 className="text-base font-semibold text-[#8E1428]">Couldn&apos;t confirm your access</h1>
+          <p className="mt-2">{sessionError}</p>
+          <p className="mt-1 text-[#6E565C]">You are still signed in. Try again in a moment.</p>
+          <button type="button" data-testid="session-retry" onClick={retrySession} className="btn-primary mt-4 text-xs">
+            Try again
+          </button>
+        </div>
       </div>
     );
   }

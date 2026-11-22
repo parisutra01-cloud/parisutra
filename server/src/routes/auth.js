@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
 import { authRequired } from '../middleware/auth.js';
 import { isFirebaseAdminConfigured, verifyFirebaseIdToken } from '../config/firebase.js';
+import { clientIp, normalizeEmail, recordLoginSuccess, reserveLoginAttempt } from '../services/loginThrottle.js';
 
 const router = asyncRouter();
 
@@ -62,7 +63,25 @@ router.post('/login', async (req, res) => {
     if (typeof email !== 'string' || typeof password !== 'string') {
       return res.status(400).json({ message: 'Email and password must be text' });
     }
-    const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
+    // Same normalisation as the User model (trim + lowercase), for the lookup and the throttle key.
+    const normalizedEmail = normalizeEmail(email);
+    const ip = clientIp(req);
+
+    // QA-14: reserve this attempt BEFORE looking up the account or checking the password, so a correct
+    // password can't bypass an active block and the answer is the same whether or not the account exists.
+    let gate;
+    try {
+      gate = await reserveLoginAttempt({ email: normalizedEmail, ip });
+    } catch (err) {
+      console.error('[login-throttle] storage unavailable; refusing login:', err?.message);
+      return res.status(503).json({ message: 'Sign-in is temporarily unavailable. Please try again shortly.' });
+    }
+    if (!gate.allowed) {
+      res.set('Retry-After', String(gate.retryAfterSeconds));
+      return res.status(429).json({ message: 'Too many sign-in attempts. Please wait a few minutes and try again.' });
+    }
+
+    const user = await User.findOne({ email: normalizedEmail }).select('+password');
     if (!user) {
       return res.status(401).json({ message: 'Invalid email or password' });
     }
@@ -74,6 +93,7 @@ router.post('/login', async (req, res) => {
     if (!(await user.comparePassword(password))) {
       return res.status(401).json({ message: 'Invalid email or password' });
     }
+    await recordLoginSuccess({ email: normalizedEmail, ip });
     const token = signToken(user);
     res.json({ token, user: publicUser(user) });
   } catch (err) {

@@ -83,6 +83,8 @@ describe('Responsive admin layout', { skip: ctx.skipReason }, () => {
     ['/admin/products/categories', "document.querySelectorAll('[data-testid=\"category-row\"]').length > 0"],
     ['/admin/orders', "document.querySelectorAll('[data-testid=\"order-row\"]').length > 0"],
     [`/admin/orders/${orderId}`, "!!document.querySelector('[data-testid=\"order-detail\"]')"],
+    ['/admin/products/inventory', "document.querySelectorAll('[data-testid=\"inventory-row\"]').length > 0"],
+    ['/admin/reports/inventory', "(document.querySelector('[data-testid=\"report-kpi-all\"]')?.textContent ?? '—') !== '—'"],
   ];
 
   before(async () => {

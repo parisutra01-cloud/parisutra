@@ -1,5 +1,12 @@
-import 'dotenv/config';
-import { connectDB } from './config/db.js';
+/**
+ * DESTRUCTIVE development seed: deletes ALL orders, products and categories, then inserts sample data.
+ * Local development databases only. Every run goes through assertDestructiveSeedAllowed()
+ * (utils/seedSafety.js) before any connection is opened. See README "Seeding a local database".
+ *
+ * This module does not load .env or run anything when imported; only `node src/seed.js` does (bottom).
+ */
+import { assertDestructiveSeedAllowed } from './utils/seedSafety.js';
+import { connectToVerifiedTarget, runSeedCli } from './utils/seedRuntime.js';
 import { User } from './models/User.js';
 import { Category } from './models/Category.js';
 import { Product } from './models/Product.js';
@@ -478,36 +485,50 @@ const sampleProducts = [
   },
 ];
 
-async function seed() {
-  await connectDB();
+/**
+ * Runs the destructive seed. The safety check is the first statement, so every caller (the npm script,
+ * `node src/seed.js`, or an import) goes through it before connecting, deleting or writing.
+ * `deps` exists for tests (to prove nothing is touched when the check refuses).
+ */
+export async function runDestructiveSeed({ env = process.env, deps = {} } = {}) {
+  const config = assertDestructiveSeedAllowed(env);
+  const {
+    connect = connectToVerifiedTarget,
+    models = { Order, Product, Category, User },
+    seedCmsContent = seedCms,
+    log = console.log,
+  } = deps;
+  const { Order: OrderModel, Product: ProductModel, Category: CategoryModel, User: UserModel } = models;
 
-  await Promise.all([Order.deleteMany({}), Product.deleteMany({}), Category.deleteMany({})]);
+  const connected = await connect(config);
+  log(`Seeding local database "${connected.name}" on ${connected.host} (deleting all orders, products and categories)`);
 
-  const adminEmail = process.env.SEED_ADMIN_EMAIL || 'admin@parisutra.in';
-  const adminPassword = process.env.SEED_ADMIN_PASSWORD || 'Admin@12345';
+  await Promise.all([OrderModel.deleteMany({}), ProductModel.deleteMany({}), CategoryModel.deleteMany({})]);
 
-  let admin = await User.findOne({ email: adminEmail });
+  const { adminEmail, adminPassword } = config;
+
+  let admin = await UserModel.findOne({ email: adminEmail });
   if (!admin) {
-    admin = await User.create({
+    admin = await UserModel.create({
       name: 'ARC Admin',
       email: adminEmail,
       password: adminPassword,
       role: 'admin',
       phone: '+91 98765 43210',
     });
-    console.log('Created admin:', adminEmail);
+    log(`Created admin: ${adminEmail}`);
   } else {
     admin.role = 'admin';
     await admin.save();
-    console.log('Admin exists:', adminEmail);
+    log(`Admin exists (role set to admin, password unchanged): ${adminEmail}`);
   }
 
   const categoryMap = {};
   for (const c of categories) {
-    const doc = await Category.create(c);
+    const doc = await CategoryModel.create(c);
     categoryMap[c.slug] = doc._id;
   }
-  console.log('Categories seeded');
+  log('Categories seeded');
 
   const usedSlugs = new Set();
   for (const p of sampleProducts) {
@@ -517,7 +538,7 @@ async function seed() {
     }
     usedSlugs.add(slug);
 
-    await Product.create({
+    await ProductModel.create({
       title: p.title,
       slug,
       sku: p.sku,
@@ -539,13 +560,11 @@ async function seed() {
       isActive: true,
     });
   }
-  console.log('Products seeded:', sampleProducts.length);
-  await seedCms();
-  console.log('Done.');
-  process.exit(0);
+  log(`Products seeded: ${sampleProducts.length}`);
+  await seedCmsContent();
+  log('Done.');
 }
 
-seed().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+// Runs only when this file is executed (`node src/seed.js`, `npm run seed`); importing it does nothing.
+// The opt-in is read from the shell before .env is loaded (see utils/seedRuntime.js).
+await runSeedCli(import.meta.url, runDestructiveSeed);

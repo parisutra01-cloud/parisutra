@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
-export default function CmsEditor({ title, fields, initial, onSave, onCancel }) {
+/** `saving` (optional): while true, Save and Cancel are disabled and Save reads "Saving…" (QA-13). */
+export default function CmsEditor({ title, fields, initial, onSave, onCancel, saving = false }) {
   const [form, setForm] = useState(initial);
 
   const submit = (e) => {
@@ -67,8 +68,10 @@ export default function CmsEditor({ title, fields, initial, onSave, onCancel }) 
         );
       })}
       <div className="flex gap-2 pt-2">
-        <button type="submit" className="btn-primary text-xs">Save</button>
-        <button type="button" className="btn-outline text-xs" onClick={onCancel}>Cancel</button>
+        <button type="submit" className="btn-primary text-xs disabled:opacity-60" disabled={saving} aria-busy={saving}>
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+        <button type="button" className="btn-outline text-xs disabled:opacity-60" onClick={onCancel} disabled={saving}>Cancel</button>
       </div>
     </form>
   );

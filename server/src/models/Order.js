@@ -27,6 +27,11 @@ const orderSchema = new mongoose.Schema(
     total: Number,
     paymentMethod: { type: String, enum: ['paid', 'cod', 'razorpay'], default: 'cod' },
     paymentStatus: { type: String, enum: ['pending', 'paid', 'failed'], default: 'pending' },
+    // Cash-on-delivery payment recording (QA-04): when and by which admin the cash was recorded.
+    // paymentRecordedBy is internal: `select: false` keeps it out of every query unless explicitly
+    // requested (only the admin order detail does), so customer responses never include it.
+    paidAt: Date,
+    paymentRecordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', select: false },
     status: {
       type: String,
       enum: ['pending', 'processing', 'shipped', 'delivered', 'cancelled'],

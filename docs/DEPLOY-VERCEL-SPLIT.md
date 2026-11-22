@@ -93,8 +93,13 @@ npm run dev
 
 ---
 
-## 6. Seed database (once)
+## 6. Initial content (once)
+
+`npm run seed` is destructive and **local-only**: it refuses Atlas and every remote database. For a new
+Atlas database:
 
 ```bash
-MONGODB_URI="..." JWT_SECRET="..." npm run seed -w server
+MONGODB_URI="..." npm run seed:cms -w server
 ```
+
+Then follow [MONGODB-ATLAS.md §6](./MONGODB-ATLAS.md) for the catalog and the first admin account.

@@ -1,4 +1,6 @@
+import mongoose from 'mongoose';
 import { asyncRouter } from '../utils/asyncRouter.js';
+import { BannerUpdateError, MESSAGES as BANNER_MESSAGES, parseBannerUpdate, versionFilter } from '../utils/bannerUpdate.js';
 import { Banner } from '../models/Banner.js';
 import { Announcement } from '../models/Announcement.js';
 import { Faq } from '../models/Faq.js';
@@ -71,10 +73,27 @@ router.post('/banners', ...admin, async (req, res) => {
   const item = await Banner.create(req.body);
   res.status(201).json({ item });
 });
+// Optimistic concurrency (QA-01): saved only if the banner is still at the version the client opened.
+// The version check and the increment are one atomic update. See utils/bannerUpdate.js.
 router.put('/banners/:id', ...admin, async (req, res) => {
-  const item = await Banner.findByIdAndUpdate(req.params.id, req.body, { new: true });
-  if (!item) return res.status(404).json({ message: 'Not found' });
-  res.json({ item });
+  const { id } = req.params;
+  if (!mongoose.isValidObjectId(id)) return res.status(400).json({ message: 'Invalid id' });
+  let parsed;
+  try {
+    parsed = parseBannerUpdate(id, req.body);
+  } catch (err) {
+    if (err instanceof BannerUpdateError) return res.status(err.status).json({ message: err.message, code: err.code });
+    throw err;
+  }
+  const item = await Banner.findOneAndUpdate(
+    versionFilter(id, parsed.expectedVersion),
+    { $set: parsed.update, $inc: { __v: 1 } },
+    { new: true }
+  );
+  if (item) return res.json({ item });
+  const current = await Banner.findById(id).select('__v').lean();
+  if (!current) return res.status(404).json({ message: 'Not found' });
+  return res.status(409).json({ message: BANNER_MESSAGES.conflict, code: 'BANNER_CONFLICT', currentVersion: current.__v ?? 0 });
 });
 router.delete('/banners/:id', ...admin, async (req, res) => {
   const deleted = await Banner.findByIdAndDelete(req.params.id);

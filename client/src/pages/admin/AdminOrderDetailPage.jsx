@@ -57,6 +57,10 @@ export default function AdminOrderDetailPage() {
   const [toast, setToast] = useState('');
   const toastTimer = useRef();
   const inFlight = useRef(false); // blocks a second submit before React re-renders
+  // QA-04: "Record cash received" confirmation and its error. Shares inFlight/saving with status changes,
+  // so a payment and a status change can never be sent at the same time.
+  const [payConfirm, setPayConfirm] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
 
   const load = useCallback(async ({ quiet = false } = {}) => {
     if (!quiet) setState('loading');
@@ -97,6 +101,28 @@ export default function AdminOrderDetailPage() {
       setActionError(err.message || 'The status could not be changed.');
     } finally {
       await load({ quiet: true }); // always show the server's current state
+      inFlight.current = false;
+      setSaving(false);
+    }
+  };
+
+  /** Records cash received (POST /orders/:id/payment/cod). Success only after the server confirms. */
+  const recordPayment = async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setSaving(true);
+    setPaymentError('');
+    try {
+      const res = await api(`/orders/${order._id}/payment/cod`, { method: 'POST', body: '{}' });
+      setPayConfirm(false);
+      showToast(res.changed ? 'Cash received recorded. The order is now paid.' : 'This payment was already recorded.');
+    } catch (err) {
+      setPayConfirm(false);
+      setPaymentError(err.status === 409
+        ? `${err.message} The latest order details are shown.`
+        : (err.message || 'The payment could not be recorded.'));
+    } finally {
+      await load({ quiet: true }); // always show the server's current state (after success, error or conflict)
       inFlight.current = false;
       setSaving(false);
     }
@@ -175,7 +201,7 @@ export default function AdminOrderDetailPage() {
           <p className="text-[12.5px] text-[#4A6B8C]" data-testid="status-final">This order is {STATUS_LABELS[order.status]?.toLowerCase() || 'closed'}; its status can no longer change.</p>
         )}
         {actionError && <p role="alert" data-testid="action-error" className="mt-3 text-[12.5px] font-medium text-[#B4233F]">{actionError}</p>}
-        <p className="mt-3 text-[11px] text-[#6C849D]">Refunds, payment capture and marking cash-on-delivery orders as paid are not available here.</p>
+        <p className="mt-3 text-[11px] text-[#6C849D]" data-testid="payment-note">Cash on delivery can be recorded as received in Payment once the order is delivered. Refunds and online payment capture are not available here.</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -241,6 +267,24 @@ export default function AdminOrderDetailPage() {
             <Row label="Status">{PAYMENT_LABELS[order.payment?.status] || textOr(order.payment?.status)}</Row>
             {order.payment?.razorpayOrderId && <Row label="Razorpay order">{order.payment.razorpayOrderId}</Row>}
             {order.payment?.razorpayPaymentId && <Row label="Razorpay payment">{order.payment.razorpayPaymentId}</Row>}
+            {order.paymentRecord && (
+              <div data-testid="payment-record">
+                <Row label="Cash recorded">{formatDateTime(order.paymentRecord.paidAt)}</Row>
+                <Row label="Recorded by">{textOr(order.paymentRecord.recordedBy?.name || order.paymentRecord.recordedBy?.email)}</Row>
+              </div>
+            )}
+            {order.status === 'delivered' && order.payment?.method === 'cod' && order.payment?.status === 'pending' && (
+              <button
+                type="button"
+                disabled={saving}
+                data-testid="record-payment"
+                onClick={() => { setPaymentError(''); setPayConfirm(true); }}
+                className="mt-3 w-full px-3.5 py-2 rounded-lg bg-[#1E824C] text-white text-[12.5px] font-semibold cursor-pointer hover:bg-[#186A3E] disabled:opacity-50"
+              >
+                Record cash received
+              </button>
+            )}
+            {paymentError && <p role="alert" data-testid="payment-error" className="mt-3 text-[12.5px] font-medium text-[#B4233F]">{paymentError}</p>}
           </section>
 
           <section className={card} data-testid="stock">
@@ -273,6 +317,24 @@ export default function AdminOrderDetailPage() {
           )}
         </div>
       </div>
+
+      {payConfirm && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => saving || setPayConfirm(false)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="pay-confirm-title" data-testid="payment-confirm-dialog" className="bg-white rounded-2xl max-w-md w-full p-6 border border-[#F2E2E6] shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 id="pay-confirm-title" className="text-[16px] font-bold text-[#1E824C]">Record cash received?</h3>
+            <p className="mt-3 text-[12.5px] text-[#1E3A5F] leading-relaxed" data-testid="payment-confirm-message">
+              Confirm that {formatINR(order.total)} in cash was received for order #{textOr(order.orderNumber)}. The order will be marked paid and
+              counted as paid revenue. This can&apos;t be undone here.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" disabled={saving} onClick={() => setPayConfirm(false)} data-testid="payment-confirm-cancel" className="px-4 py-2 rounded-lg border border-[#E6D3D9] text-[12.5px] font-semibold cursor-pointer">Not yet</button>
+              <button type="button" disabled={saving} onClick={recordPayment} data-testid="payment-confirm-apply" className="px-4 py-2 rounded-lg bg-[#1E824C] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-60">
+                {saving ? 'Recording…' : `Record ${formatINR(order.total)} received`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {pending && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => saving || setPending(null)}>

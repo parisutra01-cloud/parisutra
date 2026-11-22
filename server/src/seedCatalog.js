@@ -1,5 +1,13 @@
-import 'dotenv/config';
-import { connectDB } from './config/db.js';
+/**
+ * Catalog seed (`npm run seed:catalog -w server`): upserts the sample categories and products by slug.
+ * It deletes nothing, but OVERWRITES price, stock, status and other fields of matching products and
+ * re-activates the sample categories, so it is limited to verified local development databases.
+ * Every run goes through assertCatalogSeedAllowed() (utils/seedSafety.js) before any connection is opened.
+ *
+ * This module does not load .env or run anything when imported; only executing the file does (bottom).
+ */
+import { CATALOG_SEED, assertCatalogSeedAllowed } from './utils/seedSafety.js';
+import { connectToVerifiedTarget, runSeedCli } from './utils/seedRuntime.js';
 import { Category } from './models/Category.js';
 import { Product } from './models/Product.js';
 import { slugify } from './utils/slugify.js';
@@ -81,12 +89,25 @@ const products = [
   { title: 'Crystal Stone Patch', categorySlug: 'embellishments', price: 450, unit: 'piece', material: ['Crystal'], colors: ['Gold'], styles: ['Bridal'], image: '/images/embellishments/prod_12.jpg', isNewArrival: true, stock: 12 },
 ];
 
-async function seedCatalog() {
-  await connectDB();
+/**
+ * Runs the catalog seed. The safety check is the first statement, so every caller goes through it before
+ * connecting or writing. `deps` exists for tests (to prove nothing is touched when the check refuses).
+ */
+export async function runCatalogSeed({ env = process.env, deps = {} } = {}) {
+  const config = assertCatalogSeedAllowed(env);
+  const {
+    connect = (target) => connectToVerifiedTarget(target, CATALOG_SEED),
+    models = { Category, Product },
+    log = console.log,
+  } = deps;
+  const { Category: CategoryModel, Product: ProductModel } = models;
+
+  const connected = await connect(config);
+  log(`Loading the sample catalog into local database "${connected.name}" on ${connected.host} (matching products are overwritten)`);
 
   const categoryMap = {};
   for (const category of categories) {
-    const doc = await Category.findOneAndUpdate(
+    const doc = await CategoryModel.findOneAndUpdate(
       { slug: category.slug },
       { $set: { ...category, isActive: true } },
       { upsert: true, new: true, setDefaultsOnInsert: true }
@@ -97,7 +118,7 @@ async function seedCatalog() {
   let upserted = 0;
   for (const product of products) {
     const slug = slugify(product.title);
-    await Product.findOneAndUpdate(
+    await ProductModel.findOneAndUpdate(
       { slug },
       {
         $set: {
@@ -128,14 +149,12 @@ async function seedCatalog() {
   }
 
   const [categoryCount, productCount] = await Promise.all([
-    Category.countDocuments({ isActive: true }),
-    Product.countDocuments({ isActive: true }),
+    CategoryModel.countDocuments({ isActive: true }),
+    ProductModel.countDocuments({ isActive: true }),
   ]);
-  console.log(`Catalog ready: ${upserted} products upserted. Active categories ${categoryCount}, active products ${productCount}.`);
-  process.exit(0);
+  log(`Catalog ready: ${upserted} products upserted. Active categories ${categoryCount}, active products ${productCount}.`);
 }
 
-seedCatalog().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+// Runs only when this file is executed (`node src/seedCatalog.js`, `npm run seed:catalog`); importing it does
+// nothing. The opt-in is read from the shell before .env is loaded (see utils/seedRuntime.js).
+await runSeedCli(import.meta.url, runCatalogSeed);

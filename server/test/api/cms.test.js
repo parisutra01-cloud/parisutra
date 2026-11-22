@@ -18,9 +18,11 @@ describe('CMS / contact / wholesale APIs', { skip: ctx.skipReason }, () => {
     const id = created.body.item._id;
     const list = await admin('GET', '/cms/banners');
     assert.ok(list.body.items.some((b) => b._id === id));
-    const updated = await admin('PUT', `/cms/banners/${id}`, { title: 'Festive 2' });
+    // Updates must carry the version that was loaded (QA-01 optimistic concurrency, Phase B1).
+    const updated = await admin('PUT', `/cms/banners/${id}`, { title: 'Festive 2', __v: created.body.item.__v });
     expectStatus(assert, updated, 200);
     assert.equal(updated.body.item.title, 'Festive 2');
+    assert.equal(updated.body.item.__v, created.body.item.__v + 1);
     expectStatus(assert, await admin('DELETE', `/cms/banners/${id}`), 200);
     assert.equal(await ctx.models.Banner.exists({ _id: id }), null);
   });

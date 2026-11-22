@@ -6,6 +6,7 @@ import { authRequired, adminRequired } from '../middleware/auth.js';
 import { createCodOrder } from '../services/orderService.js';
 import { OrderStatusError, cancelOrder, changeOrderStatus } from '../services/orderStatus.js';
 import { getDashboardStats } from '../services/orderStats.js';
+import { OrderPaymentError, recordCodPayment } from '../services/orderPayment.js';
 import { isDatabaseError } from '../middleware/errorHandler.js';
 import {
   ORDER_STATUSES, ORDER_SUMMARY_FIELDS, OrderInputError, normalizeEmail, parseDateRange, parseOrderListQuery,
@@ -155,12 +156,37 @@ router.get('/stats', authRequired, adminRequired, async (req, res) => {
   res.json(await getDashboardStats({ createdAt, range, recentLimit }));
 });
 
+/** Admin order detail, including the internal payment record (who recorded COD cash, and when). */
+async function loadAdminOrderDetail(id) {
+  const order = await Order.findById(id)
+    .select('+paymentRecordedBy')
+    .populate('user', 'name email')
+    .populate('paymentRecordedBy', 'name email')
+    .lean();
+  return order ? toOrderDetail(order) : null;
+}
+
 /** Admin order detail. Registered after /my and /track so those paths keep their own handlers. */
 router.get('/:id', authRequired, adminRequired, async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid order id' });
-  const order = await Order.findById(req.params.id).populate('user', 'name email').lean();
+  const order = await loadAdminOrderDetail(req.params.id);
   if (!order) return res.status(404).json({ message: 'Order not found' });
-  res.json({ order: toOrderDetail(order) });
+  res.json({ order });
+});
+
+/**
+ * Record cash received for a delivered cash-on-delivery order (QA-04). Admin only (database-checked,
+ * QA-03). The request body is ignored entirely. 200 { order, changed }: changed=false when it was
+ * already recorded (original paidAt / recorder kept); 409 { message, code } when the order isn't eligible.
+ */
+router.post('/:id/payment/cod', authRequired, adminRequired, async (req, res, next) => {
+  try {
+    const { changed } = await recordCodPayment({ orderId: req.params.id, adminId: req.authUser?._id });
+    res.json({ order: await loadAdminOrderDetail(req.params.id), changed });
+  } catch (err) {
+    if (err instanceof OrderPaymentError) return res.status(err.status).json({ message: err.message, code: err.code });
+    return next(err);
+  }
 });
 
 router.patch('/:id/status', authRequired, adminRequired, async (req, res, next) => {
