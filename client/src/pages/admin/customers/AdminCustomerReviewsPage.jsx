@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import AdminIcon from '../../../components/admin/AdminIcons.jsx';
+import { api } from '../../../api/client.js';
 
 const INITIAL_REVIEWS = [
   {
@@ -236,6 +237,53 @@ export default function AdminCustomerReviewsPage() {
   const [activeReview, setActiveReview] = useState(null);
   const [replyText, setReplyText] = useState('');
 
+  const loadLiveReviews = useCallback(async () => {
+    try {
+      const res = await api('/reviews/admin?limit=100');
+      if (res?.reviews && res.reviews.length > 0) {
+        const bgColors = ['#FDF2F4', '#FFF4E5', '#E8F2FC', '#EBFBF3', '#F3E8FF'];
+        const textColors = ['#B8294B', '#D9822B', '#2563EB', '#1E824C', '#7C3AED'];
+        const mapped = res.reviews.map((r, idx) => {
+          const initials = (r.customerName || 'Customer')
+            .split(' ')
+            .slice(0, 2)
+            .map((n) => n[0]?.toUpperCase() || '')
+            .join('');
+          const d = new Date(r.createdAt || Date.now());
+          const isPub = r.status === 'published';
+          return {
+            id: r._id,
+            rawId: r._id,
+            customer: r.customerName || 'Anonymous',
+            orderId: r.isVerifiedPurchase ? '#VERIFIED' : '#GUEST',
+            initials: initials || 'CU',
+            avatarBg: bgColors[idx % bgColors.length],
+            avatarColor: textColors[idx % textColors.length],
+            product: r.product?.title || 'PARISUTRA Trim',
+            sku: `SKU: ${r.product?.sku || 'TRIM'}`,
+            thumb: r.product?.images?.[0]?.url || '/images/product-1.jpg',
+            rating: r.rating || 5,
+            title: r.title || 'Product Feedback',
+            excerpt: r.comment || '',
+            status: isPub ? 'Published' : r.status === 'rejected' ? 'Rejected' : 'Pending',
+            statusBg: isPub ? '#E6F6EC' : '#FFF4E5',
+            statusColor: isPub ? '#1E824C' : '#D9822B',
+            date: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+            time: d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+            adminReply: r.adminReply?.text || '',
+          };
+        });
+        setReviews(mapped);
+      }
+    } catch {
+      // fallback
+    }
+  }, []);
+
+  useEffect(() => {
+    loadLiveReviews();
+  }, [loadLiveReviews]);
+
   const combinedQuery = (searchQuery || globalSearch).trim().toLowerCase();
 
   const filteredItems = reviews.filter((item) => {
@@ -269,11 +317,13 @@ export default function AdminCustomerReviewsPage() {
     );
   };
 
-  const handleToggleStatus = (id) => {
+  const handleToggleStatus = async (id) => {
+    let nextStatus = 'Published';
     setReviews((prev) =>
       prev.map((r) => {
         if (r.id !== id) return r;
         const next = r.status === 'Published' ? 'Pending' : 'Published';
+        nextStatus = next;
         return {
           ...r,
           status: next,
@@ -282,6 +332,16 @@ export default function AdminCustomerReviewsPage() {
         };
       })
     );
+    if (typeof id === 'string' && id.length === 24) {
+      try {
+        await api(`/reviews/admin/${id}/status`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: nextStatus.toLowerCase() }),
+        });
+      } catch {
+        // fallback
+      }
+    }
   };
 
   return (

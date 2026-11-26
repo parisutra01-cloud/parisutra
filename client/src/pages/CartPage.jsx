@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useCart, DEFAULT_CART_ITEMS } from '../context/CartContext.jsx';
+import { useCart } from '../context/CartContext.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useWishlist } from '../context/WishlistContext.jsx';
+import CouponApply from '../components/CouponApply.jsx';
+import { api } from '../api/client.js';
 
 const YOU_MAY_ALSO_LIKE = [
   {
@@ -104,7 +106,7 @@ function StarRow({ rating = 4.8, count = 80 }) {
 }
 
 export default function CartPage() {
-  const { items, updateQuantity, removeItem, clearCart, addItem, setItems } = useCart();
+  const { items, updateQuantity, removeItem, clearCart, addItem, setItems, coupon, setCoupon, clearCoupon } = useCart();
   const { user } = useAuth();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const navigate = useNavigate();
@@ -162,7 +164,34 @@ export default function CartPage() {
   );
 
   const shipping = selectedSubtotal >= 999 || selectedSubtotal === 0 ? 0 : 99;
-  const total = selectedSubtotal + shipping;
+  const discount = coupon?.discount && selectedSubtotal > 0
+    ? Math.min(coupon.discount, selectedSubtotal)
+    : 0;
+  const total = selectedSubtotal - discount + shipping;
+
+  // Keep a stored coupon aligned with the current selected merchandise total.
+  useEffect(() => {
+    if (!coupon?.code || selectedSubtotal <= 0) return undefined;
+    let cancelled = false;
+    api('/coupons/validate', {
+      method: 'POST',
+      body: JSON.stringify({ code: coupon.code, subtotal: selectedSubtotal }),
+    })
+      .then((data) => {
+        if (cancelled) return;
+        setCoupon({
+          code: data.coupon.code,
+          type: data.coupon.type,
+          value: data.coupon.value,
+          discount: data.discount,
+          description: data.coupon.description || '',
+        });
+      })
+      .catch(() => {
+        if (!cancelled) clearCoupon();
+      });
+    return () => { cancelled = true; };
+  }, [selectedSubtotal, coupon?.code]);
 
   const checkout = () => {
     if (!user) {
@@ -213,17 +242,10 @@ export default function CartPage() {
                 <p className="mt-1 text-xs text-neutral-500">
                   Explore our handcrafted laces, latkans, borders, and embellishments.
                 </p>
-                <div className="mt-5 flex flex-wrap justify-center gap-3">
+                <div className="mt-5 flex justify-center">
                   <Link to="/new-arrivals" className="btn-primary text-xs">
                     Continue Shopping →
                   </Link>
-                  <button
-                    type="button"
-                    onClick={() => setItems(DEFAULT_CART_ITEMS)}
-                    className="rounded-md border border-maroon/40 px-4 py-2 text-xs font-medium text-maroon hover:bg-maroon hover:text-white"
-                  >
-                    Restore Sample Cart
-                  </button>
                 </div>
               </div>
             ) : (
@@ -406,6 +428,13 @@ export default function CartPage() {
                 </dd>
               </div>
 
+              {discount > 0 && (
+                <div className="flex items-center justify-between text-emerald-800">
+                  <dt>Coupon ({coupon.code})</dt>
+                  <dd className="font-semibold">−₹{discount.toLocaleString('en-IN')}</dd>
+                </div>
+              )}
+
               <div className="border-t border-neutral-200/90 pt-3.5">
                 <div className="flex items-baseline justify-between">
                   <dt className="text-sm font-semibold text-maroon">Total Amount</dt>
@@ -418,6 +447,15 @@ export default function CartPage() {
                 </p>
               </div>
             </dl>
+
+            <div className="mt-4">
+              <CouponApply
+                subtotal={selectedSubtotal}
+                coupon={coupon}
+                onApplied={setCoupon}
+                onCleared={clearCoupon}
+              />
+            </div>
 
             {/* Primary Checkout Button */}
             <button

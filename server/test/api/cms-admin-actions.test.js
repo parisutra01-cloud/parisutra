@@ -19,12 +19,12 @@ describe('CMS admin actions (QA-13)', { skip: ctx.skipReason }, () => {
     await ctx.request('POST', '/contact', { body: { name: 'A', email: 'a@parisutra.test', subject: 'S', message: 'M' } });
   });
   const admin = (method, path, body) => ctx.request(method, path, { token: fx.tokens.admin, body });
-  const createBanner = async (title) => (await admin('POST', '/cms/banners', { title, imageUrl: '/x.jpg' })).body.item;
+  const createBanner = async (title) => (await admin('POST', '/cms/banners', { title, imageUrl: '/images/x.jpg' })).body.item;
 
   test('ACT-01 contact list: admin 200 { messages }; anonymous 401, customer 403, demoted 403, deleted 401', async () => {
     const ok = await admin('GET', '/contact');
     expectStatus(assert, ok, 200);
-    assert.deepEqual(Object.keys(ok.body), ['messages']);
+    assert.deepEqual(Object.keys(ok.body), ['messages', 'total', 'page', 'limit', 'pagination']);
     assert.ok(Array.isArray(ok.body.messages) && ok.body.messages.length >= 1);
     expectStatus(assert, await ctx.request('GET', '/contact'), 401);
     expectStatus(assert, await ctx.request('GET', '/contact', { token: fx.tokens.customer }), 403);
@@ -58,7 +58,7 @@ describe('CMS admin actions (QA-13)', { skip: ctx.skipReason }, () => {
   });
 
   test('ACT-05 two simultaneous creates make two banners: the server has no duplicate protection, so the UI guard is required', async () => {
-    const results = await Promise.all([1, 2].map(() => admin('POST', '/cms/banners', { title: 'Server-Double-Create', imageUrl: '/x.jpg' })));
+    const results = await Promise.all([1, 2].map(() => admin('POST', '/cms/banners', { title: 'Server-Double-Create', imageUrl: '/images/x.jpg' })));
     assert.deepEqual(results.map((r) => r.status), [201, 201]);
     assert.equal(await ctx.models.Banner.countDocuments({ title: 'Server-Double-Create' }), 2);
   });

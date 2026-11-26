@@ -63,10 +63,10 @@ export default function AccountSettingsPage() {
   const [toast, setToast] = useState('');
 
   const [profile, setProfile] = useState({
-    name: user?.name || 'Ananya Sharma',
-    email: user?.email || 'ananya.sharma@gmail.com',
+    name: user?.name || '',
+    email: user?.email || '',
     countryCode: '+91',
-    phone: user?.phone || '9876543210',
+    phone: user?.phone || '',
     gender: 'Female',
     dob: '',
     language: 'English',
@@ -208,12 +208,13 @@ export default function AccountSettingsPage() {
     }
   };
 
-  const initials = (profile.name || 'Ananya Sharma')
+  const initials = (profile.name || user?.name || 'Customer')
     .split(' ')
+    .filter(Boolean)
     .map((n) => n[0])
     .join('')
     .slice(0, 2)
-    .toUpperCase();
+    .toUpperCase() || 'CU';
 
   return (
     <div className="space-y-5">

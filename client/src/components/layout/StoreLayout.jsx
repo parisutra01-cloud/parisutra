@@ -3,6 +3,7 @@ import Header from './Header.jsx';
 import TopBar from './TopBar.jsx';
 import Footer from './Footer.jsx';
 import TrustBar from '../TrustBar.jsx';
+import CartDrawer from '../cart/CartDrawer.jsx';
 
 export default function StoreLayout() {
   return (
@@ -14,6 +15,7 @@ export default function StoreLayout() {
       </main>
       <TrustBar />
       <Footer />
+      <CartDrawer />
     </div>
   );
 }

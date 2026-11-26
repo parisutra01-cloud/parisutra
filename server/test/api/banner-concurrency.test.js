@@ -123,7 +123,7 @@ describe('Banner optimistic concurrency (QA-01)', { skip: ctx.skipReason }, () =
 
   test('BANC-09 banners saved before versioning (no __v) are version 0: the first save works, then normal rules apply', async () => {
     const { insertedId } = await ctx.mongoose.connection.db.collection('banners').insertOne({
-      title: 'Legacy', imageUrl: '/l.jpg', placement: 'homepage-hero', status: 'published', sortOrder: 9, ctaLabel: 'Shop', ctaLink: '/',
+      title: 'Legacy', imageUrl: '/images/legacy.jpg', placement: 'homepage-hero', status: 'published', sortOrder: 9, ctaLabel: 'Shop', ctaLink: '/',
     });
     const list = await admin('GET', '/cms/banners');
     const legacy = list.body.items.find((x) => x._id === String(insertedId));
@@ -155,7 +155,7 @@ describe('Banner optimistic concurrency (QA-01)', { skip: ctx.skipReason }, () =
   });
 
   test('BANC-12 create and delete still work as before', async () => {
-    const res = await admin('POST', '/cms/banners', { title: 'New', imageUrl: '/n.jpg' });
+    const res = await admin('POST', '/cms/banners', { title: 'New', imageUrl: '/images/new.jpg' });
     expectStatus(assert, res, 201);
     assert.equal(res.body.item.__v, 0);
     assert.equal(res.body.item.status, 'draft', 'defaults unchanged');

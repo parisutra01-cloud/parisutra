@@ -3,9 +3,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import AdminIcon from '../../components/admin/AdminIcons.jsx';
 import { api } from '../../api/client.js';
 import { discardUploadedAsset, getUploadConfig, uploadImage } from '../../utils/cloudinaryUpload.js';
+import { MAX_REASON_LENGTH } from '../../utils/inventory.js';
 
 const UNITS = ['meter', 'pair', 'piece', 'pack'];
 const MAX_IMAGES = 10;
+const SHARED_COLOR = '__shared__';
 const SKU_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/;
 
 const EMPTY = {
@@ -13,6 +15,7 @@ const EMPTY = {
   price: '', comparePrice: '', costPrice: '', stock: '0', lowStockAlert: '10', trackStock: true,
   material: [], colors: [], styles: [], images: [],
   slug: '', metaTitle: '', metaDescription: '', isActive: true, isFeatured: false, isNewArrival: false,
+  stockReason: '',
 };
 
 const toSlug = (s) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 200);
@@ -38,7 +41,7 @@ function fromProduct(p) {
     material: p.material || [],
     colors: p.colors || [],
     styles: p.styles || [],
-    images: (p.images || []).map((i) => ({ url: i.url, isMain: Boolean(i.isMain) })),
+    images: (p.images || []).map((i) => ({ url: i.url, isMain: Boolean(i.isMain), ...(i.color ? { color: i.color } : {}) })),
     slug: p.slug || '',
     metaTitle: p.metaTitle || '',
     metaDescription: p.metaDescription || '',
@@ -81,6 +84,9 @@ function validate(form, { checkStock = true } = {}) {
     if (form[key] === '') e[key] = `${label} is required`;
     else if (!Number.isInteger(n) || n < 0) e[key] = `${label} must be a whole number of 0 or more`;
   }
+  if (checkStock && (form.stockReason || '').trim().length > MAX_REASON_LENGTH) {
+    e.stockReason = `At most ${MAX_REASON_LENGTH} characters`;
+  }
   if (form.sku.trim() && !SKU_PATTERN.test(form.sku.trim())) e.sku = 'Use letters, numbers, ".", "_", "/" or "-" (max 64)';
   return e;
 }
@@ -102,7 +108,7 @@ function toPayload(form, { isActive, isEdit, stockBaseline }) {
     material: form.material,
     colors: form.colors,
     styles: form.styles,
-    images: form.images.map(({ url, isMain }) => ({ url, isMain })),
+    images: form.images.map(({ url, isMain, color }) => ({ url, isMain, ...(color ? { color } : {}) })),
     metaTitle: form.metaTitle,
     metaDescription: form.metaDescription,
     isActive,
@@ -117,6 +123,8 @@ function toPayload(form, { isActive, isEdit, stockBaseline }) {
     if (stockEdited(form, stockBaseline)) {
       payload.stock = Number(form.stock);
       payload.expectedStock = stockBaseline.value;
+      const stockReason = form.stockReason.trim().replace(/\s+/g, ' ');
+      if (stockReason) payload.stockReason = stockReason;
     }
   }
   return payload;
@@ -220,6 +228,7 @@ export default function AdminProductFormPage() {
   const [uploadConfig, setUploadConfig] = useState({ enabled: false });
   const [uploading, setUploading] = useState(null);
   const [imageError, setImageError] = useState('');
+  const [uploadColor, setUploadColor] = useState('');
   const sessionUploads = useRef(new Map());
   const fileInput = useRef(null);
   const toastTimer = useRef();
@@ -280,12 +289,27 @@ export default function AdminProductFormPage() {
     'aria-describedby': errors[key] ? `${key}-error` : undefined,
   });
 
+  const setColors = (colors) => {
+    setForm((current) => ({
+      ...current,
+      colors,
+      images: current.images.map((image) => image.color && !colors.includes(image.color)
+        ? (({ color, ...rest }) => rest)(image)
+        : image),
+    }));
+    if (uploadColor !== SHARED_COLOR && !colors.includes(uploadColor)) setUploadColor('');
+  };
+
   const handleFiles = async (fileList) => {
     const files = Array.from(fileList || []);
     if (!files.length) return;
     setImageError('');
     if (!form.category) {
       setImageError('Choose the product category first: images are stored in the category folder.');
+      return;
+    }
+    if (form.colors.length && !uploadColor) {
+      setImageError('Choose an image color or Shared / all colors before uploading.');
       return;
     }
     const room = MAX_IMAGES - form.images.length;
@@ -304,7 +328,7 @@ export default function AdminProductFormPage() {
           ...f,
           images: f.images.some((img) => img.url === asset.secureUrl)
             ? f.images
-            : [...f.images, { url: asset.secureUrl, isMain: f.images.length === 0, assetId: asset._id }],
+              : [...f.images, { url: asset.secureUrl, isMain: f.images.length === 0, ...(uploadColor && uploadColor !== SHARED_COLOR ? { color: uploadColor } : {}), assetId: asset._id }],
         }));
       } catch (err) {
         problems.push(err.message || `Upload of "${queue[i].name}" failed.`);
@@ -513,6 +537,15 @@ export default function AdminProductFormPage() {
               data-testid="image-input"
               onChange={(e) => { const files = e.target.files; handleFiles(files).finally(() => { e.target.value = ''; }); }}
             />
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-[11.5px]">
+              <label htmlFor="image-upload-color" className="font-semibold text-[#4A3439]">Assign new uploads to color</label>
+              <select id="image-upload-color" name="image-upload-color" data-testid="image-upload-color" value={uploadColor} onChange={(e) => setUploadColor(e.target.value)} className="rounded-lg border border-[#E6D3D8] bg-white px-2.5 py-1.5 text-[#4A3439]">
+                {form.colors.length > 0 && <option value="">Choose a color…</option>}
+                <option value={SHARED_COLOR}>Shared / all colors</option>
+                {form.colors.map((color) => <option key={color} value={color}>{color}</option>)}
+              </select>
+              {!form.colors.length && <span className="text-[#8C7076]">Add colors below to assign color-specific images.</span>}
+            </div>
             {!uploadConfig.enabled && (
               <p className="text-[11.5px] text-[#7A6268]">Image upload is not configured on the server (Cloudinary). Existing images can still be reordered or removed.</p>
             )}
@@ -531,6 +564,16 @@ export default function AdminProductFormPage() {
                   ) : (
                     <button type="button" onClick={() => makeMain(img.url)} className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-white/90 text-[#8E1838] text-[9.5px] font-bold cursor-pointer">Make main</button>
                   )}
+                  <select
+                    aria-label={`Color for image ${index + 1}`}
+                    data-testid={`image-color-${index}`}
+                    value={img.color || ''}
+                    onChange={(e) => setForm((f) => ({ ...f, images: f.images.map((image) => image.url === img.url ? { ...image, ...(e.target.value ? { color: e.target.value } : (({ color, ...rest }) => rest)(image)) } : image) }))}
+                    className="absolute left-1.5 top-1.5 max-w-[calc(100%-2.75rem)] rounded bg-white/95 px-1 py-0.5 text-[9px] font-semibold text-[#4A3439]"
+                  >
+                    <option value="">Shared</option>
+                    {form.colors.map((color) => <option key={color} value={color}>{color}</option>)}
+                  </select>
                   <button type="button" aria-label={`Remove image ${index + 1}`} onClick={() => removeImage(img.url)} className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-white/90 text-[#C92A52] hover:bg-[#C92A52] hover:text-white flex items-center justify-center text-[11px] font-bold cursor-pointer">
                     ×
                   </button>
@@ -618,11 +661,30 @@ export default function AdminProductFormPage() {
               </div>
             )}
             <Toggle label="Track Stock" hint="Prevent orders when stock runs out" name="trackStock" checked={form.trackStock} onChange={set('trackStock')} />
+            {isEdit && stockEdited(form, stockBaseline) && (
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className={labelClass} htmlFor="stockReason">Reason for this stock change</label>
+                  <span className="text-[11px] text-[#8C7076]">{form.stockReason.length}/{MAX_REASON_LENGTH}</span>
+                </div>
+                <textarea
+                  id="stockReason"
+                  name="stockReason"
+                  rows={2}
+                  maxLength={MAX_REASON_LENGTH}
+                  value={form.stockReason}
+                  onChange={(e) => setForm((f) => ({ ...f, stockReason: e.target.value }))}
+                  placeholder="What changed, and why"
+                  className={inputClass(errors.stockReason)}
+                />
+                <FieldError name="stockReason" errors={errors} />
+              </div>
+            )}
           </Card>
 
           <Card step={5} title="Attributes (store filters)">
             <TagInput label="Material" name="material" values={form.material} onChange={set('material')} placeholder="e.g. Zari, Velvet — press Enter" errors={errors} />
-            <TagInput label="Colours" name="colors" values={form.colors} onChange={set('colors')} placeholder="e.g. Gold, Maroon — press Enter" errors={errors} />
+            <TagInput label="Colours" name="colors" values={form.colors} onChange={setColors} placeholder="e.g. Gold, Maroon — press Enter" errors={errors} />
             <TagInput label="Styles" name="styles" values={form.styles} onChange={set('styles')} placeholder="e.g. Bridal, Traditional — press Enter" errors={errors} />
           </Card>
 

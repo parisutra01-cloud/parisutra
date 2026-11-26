@@ -25,7 +25,7 @@ const productSchema = new mongoose.Schema(
     category: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', required: true },
     shortDescription: String,
     description: String,
-    images: [{ url: String, isMain: { type: Boolean, default: false } }],
+    images: [{ url: String, isMain: { type: Boolean, default: false }, color: { type: String, trim: true } }],
     price: { type: Number, required: true },
     comparePrice: Number,
     costPrice: Number,
@@ -44,11 +44,24 @@ const productSchema = new mongoose.Schema(
     isNewArrival: { type: Boolean, default: false },
     metaTitle: String,
     metaDescription: String,
+    // Hidden crash marker for a stock change whose ledger row is not finished.
+    // Written in the same update as the stock change when the database cannot
+    // run a transaction. Never returned by normal product queries.
+    pendingStockLedger: {
+      type: new mongoose.Schema({
+        idempotencyKey: { type: String, required: true },
+        phase: { type: String, enum: ['open', 'recording', 'reverting'], required: true },
+        movement: { type: mongoose.Schema.Types.Mixed, required: true },
+        rollback: { type: mongoose.Schema.Types.Mixed, required: true },
+      }, { _id: false }),
+      select: false,
+    },
   },
   { timestamps: true }
 );
 
 productSchema.index({ title: 'text', shortDescription: 'text' });
 productSchema.index({ category: 1, isActive: 1 });
+productSchema.index({ 'pendingStockLedger.idempotencyKey': 1 }, { sparse: true });
 
 export const Product = mongoose.model('Product', productSchema);

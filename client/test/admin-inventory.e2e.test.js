@@ -180,7 +180,7 @@ describe('Admin inventory in the browser', { skip: ctx.skipReason }, () => {
     await openDialogFor('SKU-1');
     assert.equal(await page.evaluate(`document.querySelector(${q(sel('dialog-current-stock'))}).textContent`), '10');
     // A sale happens after the dialog opened: the server's answer (8 + 5 = 13), not the client's 15, is shown.
-    assert.equal((await ctx.placeOrder(fx.tokens.customer, [{ productId: String(fx.lace._id), quantity: 2 }])).status, 201);
+    await P().updateOne({ _id: fx.lace._id }, { $inc: { stock: -2 } }); // synthetic concurrent sale; no checkout/payment flow
     await fill('quantity', '5');
     await fill('reason', 'Delivery from Surat');
     assert.match(await page.evaluate(`document.querySelector(${q(sel('adjust-preview'))}).textContent`), /10 → 15/);
@@ -236,7 +236,7 @@ describe('Admin inventory in the browser', { skip: ctx.skipReason }, () => {
 
   test('IE-10 a stale exact count shows a conflict, keeps the current stock, and needs an explicit review', async () => {
     await openDialogFor('SKU-1');
-    assert.equal((await ctx.placeOrder(fx.tokens.customer, [{ productId: String(fx.lace._id), quantity: 2 }])).status, 201);
+    await P().updateOne({ _id: fx.lace._id }, { $inc: { stock: -2 } }); // synthetic concurrent sale; no checkout/payment flow
     await click(sel('mode-set'));
     await fill('quantity', '30');
     await fill('reason', 'Recount');
@@ -388,7 +388,8 @@ describe('Admin inventory in the browser', { skip: ctx.skipReason }, () => {
     assert.ok((await page.evaluate(`document.querySelector(${q(sel('report-out'))}).innerText`)).includes('Empty Pom'));
     const text = await page.evaluate(`document.querySelector(${q(sel('inventory-report'))}).innerText`);
     assert.ok(!/Export|Import|Supplier|Golden Zari/.test(text), 'no fake export/import/supplier actions or sample products');
-    assert.match(await page.evaluate(`document.querySelector(${q(sel('report-not-available'))}).innerText`), /Stock movement history/);
+    assert.match(await page.evaluate(`document.querySelector(${q(sel('movement-history'))}).innerText`), /Stock movement history/);
+    assert.ok(await page.waitFor(`document.querySelectorAll(${q(sel('movement-row'))}).length > 0`), 'persisted stock movements are shown');
   });
 
   test('IE-18 no uncaught errors; nothing left the machine', () => {

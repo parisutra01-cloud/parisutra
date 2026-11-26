@@ -8,7 +8,7 @@ import { createTestContext, expectStatus } from '../helpers/harness.js';
 const ctx = await createTestContext(import.meta.url);
 after(() => ctx.close());
 
-const SUMMARY_KEYS = ['_id', 'cancelledAt', 'createdAt', 'customerEmail', 'customerName', 'customerPhone', 'itemCount', 'orderNumber',
+const SUMMARY_KEYS = ['_id', 'cancelledAt', 'coupon', 'createdAt', 'customerEmail', 'customerName', 'customerPhone', 'discount', 'itemCount', 'orderNumber',
   'paymentMethod', 'paymentStatus', 'shipping', 'status', 'subtotal', 'total', 'totalQuantity', 'updatedAt'];
 
 describe('Admin order APIs', { skip: ctx.skipReason }, () => {
@@ -189,18 +189,17 @@ describe('Admin order APIs', { skip: ctx.skipReason }, () => {
     test('OD-01 detail of a checkout order: snapshots, customer, address, payment, reservation', async () => {
       await reset([]);
       await ctx.models.Product.updateOne({ _id: fx.lace._id }, { stock: 50 });
-      const placed = await ctx.placeOrder(fx.tokens.customer, [{ productId: String(fx.lace._id), quantity: 3 }]);
-      expectStatus(assert, placed, 201);
+      const placed = await ctx.createOrderFixture({ user: fx.customer, items: [{ productId: String(fx.lace._id), quantity: 3 }], reserveStock: true });
       // Later price changes must not alter the saved snapshot.
       await ctx.models.Product.updateOne({ _id: fx.lace._id }, { price: 999, title: 'Renamed Lace' });
-      const res = await get(`/orders/${placed.body.order._id}`);
+      const res = await get(`/orders/${placed._id}`);
       expectStatus(assert, res, 200);
       const o = res.body.order;
-      assert.equal(o.orderNumber, placed.body.order.orderNumber);
+      assert.equal(o.orderNumber, placed.orderNumber);
       assert.deepEqual(o.items.map((i) => [i.title, i.price, i.quantity, i.lineTotal]), [['Test Gold Lace', 500, 3, 1500]]);
       assert.deepEqual(o.customer, { _id: String(fx.customer._id), name: fx.customer.name, email: 'customer@parisutra.test' });
       assert.equal(o.shippingAddress.pincode, '400001');
-      assert.deepEqual(o.payment, { method: 'cod', status: 'pending', razorpayOrderId: null, razorpayPaymentId: null });
+      assert.deepEqual(o.payment, { method: 'paid', status: 'paid', razorpayOrderId: null, razorpayPaymentId: null });
       assert.equal(o.stockReservation.recorded, true);
       assert.deepEqual(o.stockReservation.lines, [{ product: String(fx.lace._id), quantity: 3 }]);
       assert.equal(o.stockReservation.restoredAt, null);

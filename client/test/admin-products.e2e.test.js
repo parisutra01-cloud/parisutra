@@ -66,6 +66,11 @@ async function fill(name, value) {
   })()`);
 }
 
+async function addTag(name, value) {
+  await fill(name, value);
+  await page.evaluate(`document.querySelector('[name="${name}"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+}
+
 async function click(selector) {
   const ok = await page.waitFor(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el || el.disabled) return false; el.click(); return true; })()`);
   assert.ok(ok, `could not click ${selector}`);
@@ -140,8 +145,11 @@ describe('Admin product management in the browser', { skip: ctx.skipReason }, ()
     await fill('price', '249');
     await fill('stock', '7');
     await fill('sku', 'E2E-1');
+    await addTag('colors', 'Gold');
+    await fill('image-upload-color', 'Gold');
     await page.setFiles('[data-testid="image-input"]', [PNG]);
     assert.ok(await page.waitFor("document.querySelectorAll('[data-testid=\"image-tile\"]').length === 1"), 'uploaded image tile');
+    assert.equal(await page.evaluate("document.querySelector('[data-testid=\\\"image-color-0\\\"]')?.value"), 'Gold', 'uploaded image assigned to selected color');
     await click('[data-testid="save-product"]');
     assert.ok(await page.waitFor("location.pathname === '/admin/products'"), 'redirect to list after save');
     assert.match(await page.waitFor("document.querySelector('[data-testid=\"toast\"]')?.textContent"), /E2E Royal Lace.*published/);
@@ -153,6 +161,8 @@ describe('Admin product management in the browser', { skip: ctx.skipReason }, ()
     assert.equal(saved.unit, 'piece');
     assert.equal(saved.slug, 'e2e-royal-lace');
     assert.equal(saved.isActive, true);
+    assert.deepEqual(saved.colors, ['Gold']);
+    assert.equal(saved.images[0].color, 'Gold');
     assert.match(saved.images[0].url, /^https:\/\/res\.cloudinary\.com\/parisutra-test-fake-cloud\/image\/upload\/v1\/parisutra-test\/laces\/e2e-1\.png$/);
     assert.ok(await ctx.mongoose.connection.db.collection('mediaassets').findOne({ publicId: 'parisutra-test/laces/e2e-1' }));
 
@@ -160,6 +170,10 @@ describe('Admin product management in the browser', { skip: ctx.skipReason }, ()
     await fill('q', 'E2E Royal');
     await waitForRows(1, 'new product listed after refresh');
     assert.equal((await ctx.request('GET', '/products/slug/e2e-royal-lace')).status, 200, 'visible on the storefront API');
+    await open('/product/e2e-royal-lace');
+    assert.ok(await page.waitFor("!!document.querySelector('[data-testid=\"product-color-option-Gold\"]')"), 'color choice is visible on storefront');
+    await click('[data-testid="product-color-option-Gold"]');
+    assert.equal(await page.evaluate("document.querySelector('[data-testid=\"product-main-image\"]')?.src"), saved.images[0].url, 'selecting Gold shows its assigned image');
   });
 
   test('PE-05 validation errors are shown next to the fields (client and server)', async () => {

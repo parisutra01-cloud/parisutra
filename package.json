@@ -12,6 +12,7 @@
   "scripts": {
     "dev": "concurrently -n server,client -c magenta,cyan \"npm run dev -w server\" \"npm run dev -w client\"",
     "seed": "npm run seed -w server",
+    "seed:orders": "npm run seed:orders -w server",
     "build": "npm run build -w client",
     "test": "npm run test:unit && npm run test:api",
     "test:unit": "node --test server/src/utils/mediaOrganization.test.js server/test/unit/*.test.js",

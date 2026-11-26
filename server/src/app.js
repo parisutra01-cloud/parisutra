@@ -2,53 +2,39 @@ import express from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
 import { connectDB } from './config/db.js';
+import { applySecurity } from './config/security.js';
+import { buildAllowedOrigins, isAllowedCorsOrigin } from './utils/corsPolicy.js';
 import authRoutes from './routes/auth.js';
 import categoryRoutes from './routes/categories.js';
 import productRoutes from './routes/products.js';
 import orderRoutes from './routes/orders.js';
+import returnRoutes from './routes/returns.js';
 import userRoutes from './routes/users.js';
 import contactRoutes from './routes/contact.js';
 import cmsRoutes from './routes/cms.js';
 import paymentRoutes from './routes/payments.js';
+import couponRoutes from './routes/coupons.js';
 import wholesaleRoutes from './routes/wholesale.js';
 import uploadRoutes from './routes/uploads.js';
+import reviewRoutes from './routes/reviews.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
 const app = express();
 
-const clientUrl = process.env.CLIENT_URL ? process.env.CLIENT_URL.replace(/\/$/, '') : 'http://localhost:5173';
-const vercelUrl = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null;
-const extraOrigins = (process.env.CORS_ORIGINS || '')
-  .split(',')
-  .map((o) => o.trim().replace(/\/$/, ''))
-  .filter(Boolean);
+// QA-22: hide Express, add baseline security headers (CSP disabled for the SPA).
+applySecurity(app);
 
-const allowedOrigins = new Set([clientUrl, 'http://localhost:5173', 'http://127.0.0.1:5173', vercelUrl, ...extraOrigins].filter(Boolean));
-if (clientUrl) {
-  if (clientUrl.startsWith('https://www.')) {
-    allowedOrigins.add(clientUrl.replace('https://www.', 'https://'));
-  } else if (clientUrl.startsWith('https://')) {
-    allowedOrigins.add(clientUrl.replace('https://', 'https://www.'));
-  }
-}
+const allowedOrigins = buildAllowedOrigins({
+  clientUrl: process.env.CLIENT_URL,
+  vercelUrl: process.env.VERCEL_URL,
+  corsOrigins: process.env.CORS_ORIGINS,
+});
 
 const corsOptions = {
   origin(origin, callback) {
-    if (!origin || allowedOrigins.has(origin)) {
-      callback(null, true);
-      return;
-    }
-    // Allow parisutra.com, www.parisutra.com, or any subdomain
-    if (/^https:\/\/(?:[a-zA-Z0-9-]+\.)*parisutra\.com$/.test(origin)) {
-      callback(null, true);
-      return;
-    }
-    // Allow any Vercel preview or production deployment domain
-    if (/^https:\/\/([a-zA-Z0-9-]+\.)*vercel\.app$/.test(origin)) {
-      callback(null, true);
-      return;
-    }
-    callback(null, false);
+    // Explicit CLIENT_URL / VERCEL_URL / CORS_ORIGINS / localhost / *.parisutra.com only.
+    // Arbitrary https://*.vercel.app hosts are not trusted (QA-22).
+    callback(null, isAllowedCorsOrigin(origin, allowedOrigins));
   },
   credentials: true,
   optionsSuccessStatus: 200,
@@ -91,12 +77,16 @@ app.use('/api/auth', authRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/returns', returnRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/contact', contactRoutes);
 app.use('/api/cms', cmsRoutes);
 app.use('/api/payments', paymentRoutes);
+app.use('/api/coupons', couponRoutes);
 app.use('/api/wholesale', wholesaleRoutes);
 app.use('/api/uploads', uploadRoutes);
+app.use('/api/reviews', reviewRoutes);
+app.use('/api/products/:productId/reviews', reviewRoutes);
 
 app.use('/api', notFoundHandler);
 app.use(errorHandler);

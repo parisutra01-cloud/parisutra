@@ -2,6 +2,7 @@ import { asyncRouter } from '../utils/asyncRouter.js';
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
 import { authRequired } from '../middleware/auth.js';
+import { isDatabaseError } from '../middleware/errorHandler.js';
 import { isFirebaseAdminConfigured, verifyFirebaseIdToken } from '../config/firebase.js';
 import { clientIp, normalizeEmail, recordLoginSuccess, reserveLoginAttempt } from '../services/loginThrottle.js';
 
@@ -23,7 +24,7 @@ function publicUser(user) {
   };
 }
 
-router.post('/register', async (req, res) => {
+router.post('/register', async (req, res, next) => {
   try {
     const { name, email, phone, password, marketingOptIn } = req.body;
     if (!name || !email || !password) {
@@ -49,12 +50,12 @@ router.post('/register', async (req, res) => {
     const token = signToken(user);
     res.status(201).json({ token, user: publicUser(user) });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: 'Registration failed' });
+    // Unexpected DB / duplicate races → central handler (409/400/503). Intentional 4xx above stay as-is.
+    return next(err);
   }
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', async (req, res, next) => {
   try {
     const { email, password } = req.body;
     if (!email || !password) {
@@ -97,12 +98,11 @@ router.post('/login', async (req, res) => {
     const token = signToken(user);
     res.json({ token, user: publicUser(user) });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: 'Login failed' });
+    return next(err);
   }
 });
 
-router.post('/google', async (req, res) => {
+router.post('/google', async (req, res, next) => {
   try {
     if (!isFirebaseAdminConfigured()) {
       return res.status(503).json({ message: 'Google sign-in is not configured on the server' });
@@ -138,11 +138,10 @@ router.post('/google', async (req, res) => {
     const token = signToken(user);
     res.json({ token, user: publicUser(user) });
   } catch (err) {
+    // QA-18: never expose provider/internal err.message or err.code. Log server-side only.
     console.error('Google auth error:', err);
-    res.status(401).json({
-      message: err.message || 'Google sign-in failed',
-      code: err.code || null,
-    });
+    if (isDatabaseError(err)) return next(err);
+    return res.status(401).json({ message: 'Google sign-in failed' });
   }
 });
 

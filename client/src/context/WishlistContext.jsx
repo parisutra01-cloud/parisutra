@@ -106,15 +106,13 @@ export const DEFAULT_WISHLIST_ITEMS = [
 function loadWishlist() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    const seeded = localStorage.getItem(SEEDED_KEY);
-    if (!seeded && (!raw || raw === '[]')) {
-      localStorage.setItem(SEEDED_KEY, 'true');
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_WISHLIST_ITEMS));
-      return DEFAULT_WISHLIST_ITEMS;
-    }
-    return JSON.parse(raw || '[]');
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    // Clean out mock demo items so new & returning visitors start clean
+    return parsed.filter((item) => !String(item._id || '').startsWith('wish-'));
   } catch {
-    return DEFAULT_WISHLIST_ITEMS;
+    return [];
   }
 }
 
@@ -128,42 +126,45 @@ export function WishlistProvider({ children }) {
 
   const isWishlisted = useCallback(
     (itemOrId) => {
-      const id = typeof itemOrId === 'object' ? itemOrId?._id || itemOrId?.productId : itemOrId;
+      if (!itemOrId) return false;
+      const id = typeof itemOrId === 'object' ? itemOrId?._id || itemOrId?.productId || itemOrId?.slug : itemOrId;
+      if (!id) return false;
       return products.some((p) => String(p._id) === String(id) || String(p.slug) === String(id));
     },
     [products]
   );
 
   const toggleWishlist = useCallback((itemOrId) => {
+    if (!itemOrId) return;
     setProducts((prev) => {
-      const id = typeof itemOrId === 'object' ? itemOrId?._id || itemOrId?.productId || itemOrId?.slug : itemOrId;
+      const isObj = typeof itemOrId === 'object' && itemOrId !== null;
+      const id = isObj ? itemOrId?._id || itemOrId?.productId || itemOrId?.slug : itemOrId;
+      if (!id) return prev;
+
       const exists = prev.some((p) => String(p._id) === String(id) || String(p.slug) === String(id));
       if (exists) {
         return prev.filter((p) => String(p._id) !== String(id) && String(p.slug) !== String(id));
       }
-      if (typeof itemOrId === 'object' && itemOrId !== null) {
-        const image =
-          itemOrId.image ||
-          itemOrId.images?.find((i) => i.isMain)?.url ||
-          itemOrId.images?.[0]?.url ||
-          '/images/product-1.jpg';
-        return [
-          ...prev,
-          {
-            _id: id,
-            slug: itemOrId.slug || String(id),
-            title: itemOrId.title || 'PARISUTRA Trim',
-            size: itemOrId.size || '3 cm',
-            price: itemOrId.price || 280,
-            unit: itemOrId.unit || 'Meter',
-            rating: itemOrId.rating || 4.8,
-            reviewCount: itemOrId.reviewCount || 64,
-            image,
-            images: [{ url: image, isMain: true }],
-          },
-        ];
-      }
-      return prev;
+
+      const image =
+        (isObj && (itemOrId.image || itemOrId.images?.find((i) => i.isMain)?.url || itemOrId.images?.[0]?.url || itemOrId.images?.[0])) ||
+        '/images/product-1.jpg';
+
+      return [
+        ...prev,
+        {
+          _id: id,
+          slug: (isObj && itemOrId.slug) || String(id),
+          title: (isObj && itemOrId.title) || 'PARISUTRA Trim',
+          size: (isObj && itemOrId.size) || '3 cm',
+          price: (isObj && itemOrId.price) || 280,
+          unit: (isObj && itemOrId.unit) || 'Meter',
+          rating: (isObj && itemOrId.rating) || 4.8,
+          reviewCount: (isObj && itemOrId.reviewCount) || 64,
+          image,
+          images: [{ url: image, isMain: true }],
+        },
+      ];
     });
   }, []);
 

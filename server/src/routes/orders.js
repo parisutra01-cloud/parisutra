@@ -1,16 +1,12 @@
 import mongoose from 'mongoose';
 import { asyncRouter } from '../utils/asyncRouter.js';
 import { Order } from '../models/Order.js';
-import { User } from '../models/User.js';
 import { authRequired, adminRequired } from '../middleware/auth.js';
-import { createCodOrder } from '../services/orderService.js';
 import { OrderStatusError, cancelOrder, changeOrderStatus } from '../services/orderStatus.js';
 import { getDashboardStats } from '../services/orderStats.js';
-import { OrderPaymentError, recordCodPayment } from '../services/orderPayment.js';
-import { isDatabaseError } from '../middleware/errorHandler.js';
 import {
-  ORDER_STATUSES, ORDER_SUMMARY_FIELDS, OrderInputError, normalizeEmail, parseDateRange, parseOrderListQuery,
-  toOrderDetail, toOrderSummary, optionalText, parseCartItems, parseShippingAddress, parseStatusFilter, parseTrackingQuery, toTrackingView,
+  ORDER_STATUSES, ORDER_SUMMARY_FIELDS, OrderInputError, parseDateRange, parseOrderListQuery,
+  toOrderDetail, toOrderSummary, parseStatusFilter, parseTrackingQuery, toTrackingView,
 } from '../utils/orderInput.js';
 
 const router = asyncRouter();
@@ -37,41 +33,11 @@ function parseRecentLimit(value) {
 
 const inputError = (res, err) => res.status(400).json({ message: err.message, ...(err.errors ? { errors: err.errors } : {}) });
 
-router.post('/', authRequired, async (req, res, next) => {
-  try {
-    const body = req.body && typeof req.body === 'object' ? req.body : {};
-    // The whole cart is validated (and repeated products merged) before any database work.
-    const items = parseCartItems(body.items);
-    const shippingAddress = parseShippingAddress(body.shippingAddress);
-    const customerName = optionalText(body.customerName, 'customerName', 100);
-    const customerPhone = optionalText(body.customerPhone, 'customerPhone', 30);
-
-    // The account is the source of truth for the customer's email; a body-supplied email is ignored.
-    const account = await User.findById(req.userId).select('email name');
-    if (!account) return res.status(401).json({ message: 'Account not found. Please sign in again.' });
-
-    // COD checkout with atomic stock reservation. Paid orders are created only after Razorpay
-    // signature verification (routes/payments.js, unchanged).
-    const order = await createCodOrder({
-      userId: req.userId,
-      items,
-      shippingAddress,
-      customerName: customerName || account.name,
-      customerEmail: normalizeEmail(account.email),
-      customerPhone,
-    });
-    res.status(201).json({ order });
-  } catch (err) {
-    if (err instanceof OrderInputError) return inputError(res, err);
-    // Database errors (e.g. duplicate keys) go to the central handler so their internals are never
-    // returned to customers; business-rule errors from orderService keep their 400 message.
-    console.error(err);
-    if (isDatabaseError(err)) return next(err);
-    // Only deliberate business-rule errors (plain Error from orderService, e.g. "Insufficient stock")
-    // reach the customer; programming errors (TypeError etc.) become a generic 500.
-    if (!(err instanceof Error) || err.constructor !== Error) return next(err);
-    res.status(400).json({ message: err.message || 'Failed to place order' });
-  }
+router.post('/', authRequired, (_req, res) => {
+  // Orders can only be created by the verified online-payment flow. In particular, never trust a
+  // customer-supplied paymentMethod such as "paid" or fall back to COD: that would let a client
+  // create an unpaid order (or mark an order paid) without a provider-verified payment.
+  res.status(403).json({ message: 'Please pay online before placing an order. Orders are created only after payment is verified.' });
 });
 
 // Public: returns only the minimal tracking view (no address, phone, email or payment data).
@@ -179,14 +145,8 @@ router.get('/:id', authRequired, adminRequired, async (req, res) => {
  * QA-03). The request body is ignored entirely. 200 { order, changed }: changed=false when it was
  * already recorded (original paidAt / recorder kept); 409 { message, code } when the order isn't eligible.
  */
-router.post('/:id/payment/cod', authRequired, adminRequired, async (req, res, next) => {
-  try {
-    const { changed } = await recordCodPayment({ orderId: req.params.id, adminId: req.authUser?._id });
-    res.json({ order: await loadAdminOrderDetail(req.params.id), changed });
-  } catch (err) {
-    if (err instanceof OrderPaymentError) return res.status(err.status).json({ message: err.message, code: err.code });
-    return next(err);
-  }
+router.post('/:id/payment/cod', authRequired, adminRequired, (_req, res) => {
+  res.status(403).json({ message: 'Cash on delivery is not supported. Payments must be completed online.' });
 });
 
 router.patch('/:id/status', authRequired, adminRequired, async (req, res, next) => {

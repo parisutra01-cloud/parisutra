@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { wrapAsync, asyncRouter } from '../../src/utils/asyncRouter.js';
-import { toHttpError, isDatabaseError } from '../../src/middleware/errorHandler.js';
+import { toHttpError, isDatabaseError, isClientFaultMongoError } from '../../src/middleware/errorHandler.js';
 import { escapeRegex } from '../../src/utils/escapeRegex.js';
 
 const callWrapped = (fn) => new Promise((resolve) => {
@@ -97,10 +97,66 @@ test('toHttpError: other database errors → 503 generic', () => {
   assert.deepEqual(toHttpError(err), { status: 503, body: { message: 'Service temporarily unavailable' } });
 });
 
+test('toHttpError QA-18: Mongo immutable field (code 66) → 400, never raw Mongo text or 503', () => {
+  const err = Object.assign(new Error('Performing an update on the path \'_id\' would modify the immutable field \'_id\''), {
+    name: 'MongoServerError',
+    code: 66,
+  });
+  assert.equal(isClientFaultMongoError(err), true);
+  const { status, body } = toHttpError(err);
+  assert.equal(status, 400);
+  assert.equal(body.message, 'Invalid update');
+  assert.doesNotMatch(JSON.stringify(body), /immutable|_id|Performing/);
+});
+
+test('toHttpError QA-18: Mongo BadValue (code 2) → 400 Invalid update', () => {
+  const err = Object.assign(new Error('BadValue: $set has empty field name'), { name: 'MongoServerError', code: 2 });
+  assert.equal(isClientFaultMongoError(err), true);
+  assert.deepEqual(toHttpError(err), { status: 400, body: { message: 'Invalid update' } });
+});
+
+test('toHttpError QA-18: client-fault codes are checked before generic DB → 503', () => {
+  const network = Object.assign(new Error('connection refused'), { name: 'MongoNetworkError' });
+  assert.equal(isClientFaultMongoError(network), false);
+  assert.deepEqual(toHttpError(network), { status: 503, body: { message: 'Service temporarily unavailable' } });
+  const selection = Object.assign(new Error('no primary'), { name: 'MongooseServerSelectionError' });
+  assert.deepEqual(toHttpError(selection), { status: 503, body: { message: 'Service temporarily unavailable' } });
+});
+
 test('isDatabaseError distinguishes Mongo/Mongoose errors from business errors', () => {
   assert.equal(isDatabaseError(Object.assign(new Error('dup'), { code: 11000 })), true);
   assert.equal(isDatabaseError(new mongoose.Error.CastError('ObjectId', 'x', '_id')), true);
   assert.equal(isDatabaseError(new Error('Insufficient stock for Gold Lace')), false);
+});
+
+/**
+ * Mirrors the Google sign-in catch policy in routes/auth.js (QA-18): DB errors are forwarded;
+ * everything else becomes a fixed 401 with no err.message / err.code.
+ */
+function googleSignInCatchDecision(err) {
+  if (isDatabaseError(err)) return { forward: true };
+  return { status: 401, body: { message: 'Google sign-in failed' } };
+}
+
+test('QA-18 Google catch: provider errors become fixed 401 without message/code leakage', () => {
+  const provider = Object.assign(new Error('Firebase ID token has invalid signature'), { code: 'auth/argument-error' });
+  const decided = googleSignInCatchDecision(provider);
+  assert.deepEqual(decided, { status: 401, body: { message: 'Google sign-in failed' } });
+  assert.equal('code' in decided.body, false);
+  assert.doesNotMatch(JSON.stringify(decided.body), /Firebase|signature|argument-error/);
+});
+
+test('QA-18 Google catch: database errors are forwarded to the central handler', () => {
+  const db = Object.assign(new Error('connection refused'), { name: 'MongoNetworkError' });
+  assert.deepEqual(googleSignInCatchDecision(db), { forward: true });
+  assert.deepEqual(toHttpError(db), { status: 503, body: { message: 'Service temporarily unavailable' } });
+});
+
+test('QA-18 forwarded contact/auth DB failures map to 503 (or 409 for duplicates), not a local 500', () => {
+  const network = Object.assign(new Error('ECONNREFUSED'), { name: 'MongoNetworkError' });
+  assert.deepEqual(toHttpError(network), { status: 503, body: { message: 'Service temporarily unavailable' } });
+  const dup = Object.assign(new Error('E11000'), { name: 'MongoServerError', code: 11000, keyPattern: { email: 1 } });
+  assert.deepEqual(toHttpError(dup), { status: 409, body: { message: 'A record with this email already exists' } });
 });
 
 test('escapeRegex makes metacharacters literal', () => {

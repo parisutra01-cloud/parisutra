@@ -294,7 +294,7 @@ export function parseOrderListQuery(query = {}) {
 }
 
 /** Fields read for list rows (no addresses, item details or payment references). */
-export const ORDER_SUMMARY_FIELDS = 'orderNumber createdAt updatedAt status paymentStatus paymentMethod subtotal shipping total customerName customerEmail customerPhone cancelledAt items.quantity';
+export const ORDER_SUMMARY_FIELDS = 'orderNumber createdAt updatedAt status paymentStatus paymentMethod subtotal shipping discount coupon total customerName customerEmail customerPhone cancelledAt items.quantity';
 
 export function toOrderSummary(o) {
   const items = o.items || [];
@@ -308,6 +308,15 @@ export function toOrderSummary(o) {
     paymentMethod: o.paymentMethod ?? null,
     subtotal: o.subtotal ?? null,
     shipping: o.shipping ?? null,
+    discount: o.discount ?? 0,
+    coupon: o.coupon?.code
+      ? {
+        code: o.coupon.code,
+        type: o.coupon.type ?? null,
+        value: o.coupon.value ?? null,
+        discountAmount: o.coupon.discountAmount ?? o.discount ?? 0,
+      }
+      : null,
     total: o.total ?? null,
     itemCount: items.length,
     totalQuantity: items.reduce((sum, i) => sum + (i.quantity || 0), 0),

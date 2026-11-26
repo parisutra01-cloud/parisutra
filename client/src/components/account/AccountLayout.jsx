@@ -143,8 +143,8 @@ export default function AccountLayout() {
   const { pathname } = useLocation();
   const hero = HERO_META[pathname] || HERO_META['/account'];
 
-  const displayName = user?.name || 'Ananya Sharma';
-  const displayEmail = user?.email || 'ananya.sharma@gmail.com';
+  const displayName = user?.name || 'Customer';
+  const displayEmail = user?.email || '';
   const initials = displayName
     .split(' ')
     .map((n) => n[0])
@@ -243,65 +243,6 @@ export default function AccountLayout() {
           {/* Right Active Page Content */}
           <div>
             <Outlet />
-          </div>
-        </div>
-      </section>
-
-      {/* Bottom 4-Badge Trust Strip */}
-      <section className="relative z-10 border-t border-[#EADFD2] bg-[#FDFBF8] py-7">
-        <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 px-4 md:grid-cols-4">
-          <div className="flex items-center gap-3.5 md:justify-center">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F9EFE2] text-[#B8860B]">
-              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.6">
-                <path d="M6 3h12l4 6-10 12L2 9z" />
-                <path d="M2 9h20" />
-              </svg>
-            </div>
-            <div>
-              <h4 className="text-xs font-semibold text-neutral-900 md:text-sm">Premium Quality</h4>
-              <p className="text-[11px] text-neutral-500">Handpicked Collections</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3.5 md:border-l md:border-[#EADFD2] md:pl-6 md:justify-center">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F9EFE2] text-[#B8860B]">
-              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.6">
-                <rect x="1" y="3" width="15" height="13" rx="1" />
-                <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
-                <circle cx="5.5" cy="18.5" r="2.5" />
-                <circle cx="18.5" cy="18.5" r="2.5" />
-              </svg>
-            </div>
-            <div>
-              <h4 className="text-xs font-semibold text-neutral-900 md:text-sm">Pan India Delivery</h4>
-              <p className="text-[11px] text-neutral-500">Reliable & Fast Shipping</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3.5 md:border-l md:border-[#EADFD2] md:pl-6 md:justify-center">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F9EFE2] text-[#B8860B]">
-              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.6">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                <path d="M9 12l2 2 4-4" />
-              </svg>
-            </div>
-            <div>
-              <h4 className="text-xs font-semibold text-neutral-900 md:text-sm">Secure Payments</h4>
-              <p className="text-[11px] text-neutral-500">100% Safe Checkout</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3.5 md:border-l md:border-[#EADFD2] md:pl-6 md:justify-center">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F9EFE2] text-[#B8860B]">
-              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.6">
-                <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
-                <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
-              </svg>
-            </div>
-            <div>
-              <h4 className="text-xs font-semibold text-neutral-900 md:text-sm">Dedicated Support</h4>
-              <p className="text-[11px] text-neutral-500">We're Here to Help</p>
-            </div>
           </div>
         </div>
       </section>

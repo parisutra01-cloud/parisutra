@@ -69,8 +69,7 @@ describe('Security regressions', { skip: ctx.skipReason }, () => {
 
   test('SEC-G order status filter rejects operator objects', async () => {
     // Needs at least one non-cancelled order, otherwise an empty result would pass vacuously.
-    const placed = await ctx.placeOrder(fx.tokens.customer, [{ productId: String(fx.lace._id), quantity: 1 }]);
-    expectStatus(assert, placed, 201, 'fixture order');
+    await ctx.createOrderFixture({ user: fx.customer, items: [{ productId: String(fx.lace._id), quantity: 1 }] });
     const res = await ctx.request('GET', '/orders?status[$ne]=cancelled', { token: fx.tokens.admin });
     expectStatus(assert, res, [200, 400]);
     if (res.status === 200) assert.equal(res.body.orders.length, 0, 'status[$ne] must not act as an operator');

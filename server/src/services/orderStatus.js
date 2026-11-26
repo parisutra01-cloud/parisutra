@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Order } from '../models/Order.js';
 import { Product } from '../models/Product.js';
+import { SYSTEM_REASONS, buildMovement, insertMovement, movementKey } from './stockLedger.js';
 
 /**
  * Order state machine and cancellation (Milestone 5D). Used by both the admin status endpoint and
@@ -100,9 +101,30 @@ export async function cancelOrder({ orderId, actor, ownerId, hooks = {} }) {
       let stockRestoration = 'not-recorded';
       if (reservation?.reservedAt && !reservation.restoredAt) {
         const missing = [];
+        let index = 0;
         for (const line of reservation.lines || []) {
-          const res = await Product.updateOne({ _id: line.product }, { $inc: { stock: line.quantity } }, { session });
-          if (res.matchedCount === 0) missing.push(line.product);
+          const previous = await Product.findOneAndUpdate(
+            { _id: line.product },
+            { $inc: { stock: line.quantity } },
+            { session, new: false },
+          );
+          if (!previous) {
+            missing.push(line.product);
+          } else {
+            const previousStock = typeof previous.stock === 'number' ? previous.stock : 0;
+            const who = actor === 'customer' ? 'the customer' : 'an admin';
+            await insertMovement(buildMovement({
+              product: line.product,
+              delta: line.quantity,
+              previousStock,
+              newStock: previousStock + line.quantity,
+              reason: `${SYSTEM_REASONS.restore} by ${who}`,
+              actorId: null,
+              source: 'restore',
+              idempotencyKey: movementKey('restore', [order._id, line.product, index]),
+            }), session);
+          }
+          index += 1;
           await hooks.afterRestoreLine?.(line);
         }
         set['stockReservation.restoredAt'] = now;

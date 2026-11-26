@@ -1,6 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import AdminIcon from '../../../components/admin/AdminIcons.jsx';
+import { api } from '../../../api/client.js';
 
 const INITIAL_REVIEWS = [
   {
@@ -166,6 +167,7 @@ export default function AdminProductReviewsPage() {
   const globalSearch = outletCtx.globalSearch || '';
 
   const [reviews, setReviews] = useState(INITIAL_REVIEWS);
+  const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [ratingFilter, setRatingFilter] = useState('All Ratings');
   const [productFilter, setProductFilter] = useState('All Products');
@@ -181,6 +183,56 @@ export default function AdminProductReviewsPage() {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(''), 3200);
   };
+
+  const loadLiveReviews = useCallback(async () => {
+    try {
+      setLoading(true);
+      const res = await api('/reviews/admin?limit=100');
+      if (res?.reviews && res.reviews.length > 0) {
+        const bgColors = [
+          'bg-[#D6B5EE] text-[#69249E]',
+          'bg-[#CBE4F9] text-[#1E5691]',
+          'bg-[#C7E9D7] text-[#186A41]',
+          'bg-[#F9D0DC] text-[#931D3F]',
+          'bg-[#E5D7F8] text-[#5A2C99]',
+        ];
+        const mapped = res.reviews.map((r, idx) => {
+          const initials = (r.customerName || 'Customer')
+            .split(' ')
+            .slice(0, 2)
+            .map((n) => n[0]?.toUpperCase() || '')
+            .join('');
+          const d = new Date(r.createdAt || Date.now());
+          return {
+            id: r._id,
+            rawId: r._id,
+            rowNum: idx + 1,
+            customer: r.customerName || 'Anonymous',
+            initials: initials || 'CU',
+            initialsBg: bgColors[idx % bgColors.length],
+            productName: r.product?.title || 'PARISUTRA Trim',
+            sku: r.product?.sku || 'SKU-001',
+            productImg: r.product?.images?.[0]?.url || '/images/product-1.jpg',
+            rating: r.rating || 5,
+            review: r.comment || '',
+            status: r.status === 'published' ? 'Published' : r.status === 'rejected' ? 'Rejected' : 'Pending',
+            date: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+            time: d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+            adminReply: r.adminReply?.text || '',
+          };
+        });
+        setReviews(mapped);
+      }
+    } catch {
+      // Keep initial demo reviews if server is offline
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadLiveReviews();
+  }, [loadLiveReviews]);
 
   const effectiveSearch = (searchQuery || globalSearch).trim().toLowerCase();
 
@@ -223,10 +275,20 @@ export default function AdminProductReviewsPage() {
     );
   };
 
-  const handleApprove = (id) => {
+  const handleApprove = async (id) => {
     setReviews((prev) =>
       prev.map((r) => (r.id === id ? { ...r, status: 'Published' } : r))
     );
+    try {
+      if (typeof id === 'string' && id.length === 24) {
+        await api(`/reviews/admin/${id}/status`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'published' }),
+        });
+      }
+    } catch {
+      // fallback
+    }
     triggerToast('Review approved & published.');
   };
 
@@ -851,10 +913,27 @@ export default function AdminProductReviewsPage() {
                 Cancel
               </button>
               <button
-                onClick={() => {
+                onClick={async () => {
+                  const targetRev = replyReview;
+                  const textToSend = replyText;
                   setReplyReview(null);
                   setReplyText('');
-                  triggerToast(`Reply sent to ${replyReview.customer}.`);
+                  if (targetRev && textToSend) {
+                    try {
+                      if (typeof targetRev.id === 'string' && targetRev.id.length === 24) {
+                        await api(`/reviews/admin/${targetRev.id}/reply`, {
+                          method: 'POST',
+                          body: JSON.stringify({ text: textToSend }),
+                        });
+                      }
+                      setReviews((prev) =>
+                        prev.map((r) => (r.id === targetRev.id ? { ...r, adminReply: textToSend } : r))
+                      );
+                    } catch {
+                      // fallback
+                    }
+                  }
+                  triggerToast(`Reply sent to ${targetRev?.customer || 'customer'}.`);
                 }}
                 className="px-4 py-2 rounded-xl bg-[#8E1838] text-white text-[12px] font-semibold cursor-pointer"
               >

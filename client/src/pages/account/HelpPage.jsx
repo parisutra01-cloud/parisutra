@@ -127,7 +127,7 @@ const FAQS = [
   },
   {
     q: 'Do you offer Cash on Delivery (COD)?',
-    a: 'Yes! Cash on Delivery (COD) is available across India on eligible retail orders up to ₹10,000.',
+    a: 'No. Cash on delivery is not available. Orders are paid online at checkout.',
   },
   {
     q: 'How can I apply a coupon code?',
@@ -143,7 +143,7 @@ const FAQS = [
   },
   {
     q: 'What payment methods do you accept?',
-    a: 'We accept UPI (GPay, PhonePe, Paytm), Credit & Debit Cards, Net Banking, Wallets via Razorpay, and Cash on Delivery.',
+    a: 'We accept UPI (GPay, PhonePe, Paytm), Credit & Debit Cards, Net Banking, and Wallets. Cash on delivery is not available.',
   },
 ];
 

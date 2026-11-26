@@ -80,6 +80,51 @@ describe('Admin routing in a real browser (ADM-003)', { skip }, () => {
     }
   });
 
+  test('NAV-08 mock admin routes are disabled and real wholesale enquiries remain available', async () => {
+    await useToken(fx.tokens.admin);
+    const disabled = [
+      ['/admin/customers/groups', 'Customer groups'],
+      ['/admin/customers/email-marketing', 'Email marketing'],
+      ['/admin/customers/loyalty', 'Customer loyalty'],
+      ['/admin/wholesale/customers', 'Wholesale customers'],
+      ['/admin/wholesale/bulk-orders', 'Wholesale bulk orders'],
+      ['/admin/wholesale/price-lists', 'Wholesale price lists'],
+      ['/admin/wholesale/product-catalog', 'Wholesale catalog'],
+      ['/admin/wholesale/quotations', 'Wholesale quotations'],
+      ['/admin/wholesale/applications', 'Wholesale applications'],
+      ['/admin/wholesale/credit', 'Wholesale credit and payments'],
+      ['/admin/wholesale/reports', 'Wholesale reports'],
+      ['/admin/reports/sales', 'Sales report'],
+      ['/admin/reports/products', 'Product reports'],
+      ['/admin/reports/customers', 'Customer reports'],
+      ['/admin/reports/marketing', 'Marketing reports'],
+      ['/admin/reports/export', 'Report exports'],
+      ['/admin/reports', 'Store reports'],
+      ['/admin/wholesale', 'Wholesale operations'],
+      ['/admin/wholesale/overview', 'Wholesale overview'],
+      ['/admin/products/variations', 'Product variations'],
+    ];
+    for (const [route, label] of disabled) {
+      await page.goto(`${origin}${route}`);
+      const content = await page.waitFor("!!document.querySelector('[data-testid=\"admin-feature-unavailable\"]')");
+      assert.ok(content, `${route} must show its unavailable state`);
+      const body = await page.evaluate('document.body.innerText');
+      assert.ok(body.includes(label), `${route} names the feature`);
+      assert.match(body, /not connected to saved store records|sample data cannot be mistaken/i);
+    }
+
+    await page.goto(`${origin}/admin/wholesale/enquiries`);
+    assert.ok(await page.waitFor("document.body.innerText.includes('Wholesale enquiries')"));
+    assert.equal(await page.evaluate("!!document.querySelector('[data-testid=\"admin-feature-unavailable\"]')"), false);
+
+    for (const [route, title] of [['/admin/products/reviews', 'Product reviews'], ['/admin/customers/reviews', 'Customer reviews']]) {
+      await page.goto(`${origin}${route}`);
+      assert.ok(await page.waitFor("!!document.querySelector('[data-testid=\"review-management-page\"]')"), `${route} loads live review management`);
+      assert.ok(await page.waitFor("!!document.querySelector('[data-testid=\"reviews-empty-state\"]')"), `${route} shows the database-backed empty state`);
+      assert.ok((await page.evaluate('document.body.innerText')).includes(title));
+    }
+  });
+
   test('NAV-02 in-app navigation, then browser back and forward, keeps the admin shell rendered', async () => {
     await useToken(fx.tokens.admin);
     page.resetLogs();

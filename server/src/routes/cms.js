@@ -1,6 +1,15 @@
 import mongoose from 'mongoose';
 import { asyncRouter } from '../utils/asyncRouter.js';
 import { BannerUpdateError, MESSAGES as BANNER_MESSAGES, parseBannerUpdate, versionFilter } from '../utils/bannerUpdate.js';
+import {
+  parseAnnouncementInput,
+  parseBannerInput,
+  parseBlogInput,
+  parseFaqInput,
+  parseHomepageSectionInput,
+  isAllowedHomepageSectionKey,
+  validationBody,
+} from '../utils/cmsInput.js';
 import { Banner } from '../models/Banner.js';
 import { Announcement } from '../models/Announcement.js';
 import { Faq } from '../models/Faq.js';
@@ -8,7 +17,6 @@ import { HomepageSection } from '../models/HomepageSection.js';
 import { BlogPost } from '../models/BlogPost.js';
 import { authRequired, adminRequired } from '../middleware/auth.js';
 import { publishedContentFilter, activeAnnouncementFilter } from '../utils/cmsPublish.js';
-import { slugify } from '../utils/slugify.js';
 
 const router = asyncRouter();
 
@@ -67,15 +75,33 @@ async function crudList(Model, sort, res) {
   res.json({ items });
 }
 
+function invalid(res, errors) {
+  return res.status(400).json(validationBody(errors));
+}
+
+function mongooseValidation(res, err) {
+  if (err?.name !== 'ValidationError') return null;
+  const errors = {};
+  for (const [key, detail] of Object.entries(err.errors || {})) errors[key] = detail.message;
+  return invalid(res, Object.keys(errors).length ? errors : { _: err.message });
+}
+
 // Banners
 router.get('/banners', ...admin, (req, res) => crudList(Banner, { sortOrder: 1 }, res));
-router.post('/banners', ...admin, async (req, res) => {
-  const item = await Banner.create(req.body);
-  res.status(201).json({ item });
+router.post('/banners', ...admin, async (req, res, next) => {
+  const { data, errors } = parseBannerInput(req.body, { partial: false });
+  if (Object.keys(errors).length) return invalid(res, errors);
+  try {
+    const item = await Banner.create(data);
+    res.status(201).json({ item });
+  } catch (err) {
+    if (mongooseValidation(res, err)) return;
+    next(err);
+  }
 });
 // Optimistic concurrency (QA-01): saved only if the banner is still at the version the client opened.
-// The version check and the increment are one atomic update. See utils/bannerUpdate.js.
-router.put('/banners/:id', ...admin, async (req, res) => {
+// The version check and the increment are one atomic update. Field values are allow-listed (QA-10).
+router.put('/banners/:id', ...admin, async (req, res, next) => {
   const { id } = req.params;
   if (!mongoose.isValidObjectId(id)) return res.status(400).json({ message: 'Invalid id' });
   let parsed;
@@ -85,15 +111,22 @@ router.put('/banners/:id', ...admin, async (req, res) => {
     if (err instanceof BannerUpdateError) return res.status(err.status).json({ message: err.message, code: err.code });
     throw err;
   }
-  const item = await Banner.findOneAndUpdate(
-    versionFilter(id, parsed.expectedVersion),
-    { $set: parsed.update, $inc: { __v: 1 } },
-    { new: true }
-  );
-  if (item) return res.json({ item });
-  const current = await Banner.findById(id).select('__v').lean();
-  if (!current) return res.status(404).json({ message: 'Not found' });
-  return res.status(409).json({ message: BANNER_MESSAGES.conflict, code: 'BANNER_CONFLICT', currentVersion: current.__v ?? 0 });
+  const { data, errors } = parseBannerInput(parsed.update, { partial: true });
+  if (Object.keys(errors).length) return invalid(res, errors);
+  try {
+    const item = await Banner.findOneAndUpdate(
+      versionFilter(id, parsed.expectedVersion),
+      { $set: data, $inc: { __v: 1 } },
+      { new: true, runValidators: true }
+    );
+    if (item) return res.json({ item });
+    const current = await Banner.findById(id).select('__v').lean();
+    if (!current) return res.status(404).json({ message: 'Not found' });
+    return res.status(409).json({ message: BANNER_MESSAGES.conflict, code: 'BANNER_CONFLICT', currentVersion: current.__v ?? 0 });
+  } catch (err) {
+    if (mongooseValidation(res, err)) return;
+    next(err);
+  }
 });
 router.delete('/banners/:id', ...admin, async (req, res) => {
   const deleted = await Banner.findByIdAndDelete(req.params.id);
@@ -103,14 +136,29 @@ router.delete('/banners/:id', ...admin, async (req, res) => {
 
 // Announcements
 router.get('/announcements', ...admin, (req, res) => crudList(Announcement, { sortOrder: 1 }, res));
-router.post('/announcements', ...admin, async (req, res) => {
-  const item = await Announcement.create(req.body);
-  res.status(201).json({ item });
+router.post('/announcements', ...admin, async (req, res, next) => {
+  const { data, errors } = parseAnnouncementInput(req.body, { partial: false });
+  if (Object.keys(errors).length) return invalid(res, errors);
+  try {
+    const item = await Announcement.create(data);
+    res.status(201).json({ item });
+  } catch (err) {
+    if (mongooseValidation(res, err)) return;
+    next(err);
+  }
 });
-router.put('/announcements/:id', ...admin, async (req, res) => {
-  const item = await Announcement.findByIdAndUpdate(req.params.id, req.body, { new: true });
-  if (!item) return res.status(404).json({ message: 'Not found' });
-  res.json({ item });
+router.put('/announcements/:id', ...admin, async (req, res, next) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid id' });
+  const { data, errors } = parseAnnouncementInput(req.body, { partial: true });
+  if (Object.keys(errors).length) return invalid(res, errors);
+  try {
+    const item = await Announcement.findByIdAndUpdate(req.params.id, { $set: data }, { new: true, runValidators: true });
+    if (!item) return res.status(404).json({ message: 'Not found' });
+    res.json({ item });
+  } catch (err) {
+    if (mongooseValidation(res, err)) return;
+    next(err);
+  }
 });
 router.delete('/announcements/:id', ...admin, async (req, res) => {
   const deleted = await Announcement.findByIdAndDelete(req.params.id);
@@ -120,14 +168,29 @@ router.delete('/announcements/:id', ...admin, async (req, res) => {
 
 // FAQs
 router.get('/faqs', ...admin, (req, res) => crudList(Faq, { sortOrder: 1 }, res));
-router.post('/faqs', ...admin, async (req, res) => {
-  const item = await Faq.create(req.body);
-  res.status(201).json({ item });
+router.post('/faqs', ...admin, async (req, res, next) => {
+  const { data, errors } = parseFaqInput(req.body, { partial: false });
+  if (Object.keys(errors).length) return invalid(res, errors);
+  try {
+    const item = await Faq.create(data);
+    res.status(201).json({ item });
+  } catch (err) {
+    if (mongooseValidation(res, err)) return;
+    next(err);
+  }
 });
-router.put('/faqs/:id', ...admin, async (req, res) => {
-  const item = await Faq.findByIdAndUpdate(req.params.id, req.body, { new: true });
-  if (!item) return res.status(404).json({ message: 'Not found' });
-  res.json({ item });
+router.put('/faqs/:id', ...admin, async (req, res, next) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid id' });
+  const { data, errors } = parseFaqInput(req.body, { partial: true });
+  if (Object.keys(errors).length) return invalid(res, errors);
+  try {
+    const item = await Faq.findByIdAndUpdate(req.params.id, { $set: data }, { new: true, runValidators: true });
+    if (!item) return res.status(404).json({ message: 'Not found' });
+    res.json({ item });
+  } catch (err) {
+    if (mongooseValidation(res, err)) return;
+    next(err);
+  }
 });
 router.delete('/faqs/:id', ...admin, async (req, res) => {
   const deleted = await Faq.findByIdAndDelete(req.params.id);
@@ -140,27 +203,53 @@ router.get('/homepage-sections', ...admin, async (_req, res) => {
   const items = await HomepageSection.find().sort({ key: 1 });
   res.json({ items });
 });
-router.put('/homepage-sections/:key', ...admin, async (req, res) => {
-  const item = await HomepageSection.findOneAndUpdate(
-    { key: req.params.key },
-    req.body,
-    { new: true, upsert: true, runValidators: true }
-  );
-  res.json({ item });
+router.put('/homepage-sections/:key', ...admin, async (req, res, next) => {
+  const { key } = req.params;
+  if (!isAllowedHomepageSectionKey(key)) {
+    return res.status(400).json({ message: 'Invalid homepage section key', errors: { key: 'key must be one of: hero-fallback, promo-banner, story-teaser' } });
+  }
+  const { data, errors } = parseHomepageSectionInput(req.body, { partial: true });
+  if (Object.keys(errors).length) return invalid(res, errors);
+  try {
+    const item = await HomepageSection.findOneAndUpdate(
+      { key },
+      { $set: data, $setOnInsert: { key } },
+      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+    );
+    res.json({ item });
+  } catch (err) {
+    if (mongooseValidation(res, err)) return;
+    next(err);
+  }
 });
 
 // Blogs
 router.get('/blogs', ...admin, (req, res) => crudList(BlogPost, { createdAt: -1 }, res));
-router.post('/blogs', ...admin, async (req, res) => {
-  const data = req.body;
-  if (!data.slug && typeof data.title === 'string') data.slug = slugify(data.title);
-  const item = await BlogPost.create(data);
-  res.status(201).json({ item });
+router.post('/blogs', ...admin, async (req, res, next) => {
+  const { data, errors } = parseBlogInput(req.body, { partial: false });
+  if (Object.keys(errors).length) return invalid(res, errors);
+  try {
+    const item = await BlogPost.create(data);
+    res.status(201).json({ item });
+  } catch (err) {
+    if (err?.code === 11000) return res.status(409).json({ message: 'Slug already exists', errors: { slug: 'Slug already exists' } });
+    if (mongooseValidation(res, err)) return;
+    next(err);
+  }
 });
-router.put('/blogs/:id', ...admin, async (req, res) => {
-  const item = await BlogPost.findByIdAndUpdate(req.params.id, req.body, { new: true });
-  if (!item) return res.status(404).json({ message: 'Not found' });
-  res.json({ item });
+router.put('/blogs/:id', ...admin, async (req, res, next) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid id' });
+  const { data, errors } = parseBlogInput(req.body, { partial: true });
+  if (Object.keys(errors).length) return invalid(res, errors);
+  try {
+    const item = await BlogPost.findByIdAndUpdate(req.params.id, { $set: data }, { new: true, runValidators: true });
+    if (!item) return res.status(404).json({ message: 'Not found' });
+    res.json({ item });
+  } catch (err) {
+    if (err?.code === 11000) return res.status(409).json({ message: 'Slug already exists', errors: { slug: 'Slug already exists' } });
+    if (mongooseValidation(res, err)) return;
+    next(err);
+  }
 });
 router.delete('/blogs/:id', ...admin, async (req, res) => {
   const deleted = await BlogPost.findByIdAndDelete(req.params.id);

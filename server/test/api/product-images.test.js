@@ -30,10 +30,23 @@ describe('Product images via Cloudinary (mocked)', { skip: ctx.skipReason }, () 
     await register('parisutra-test/laces/img-3');
     const res = await admin('POST', '/products', {
       title: 'Image Product', price: 100, category: String(fx.laces._id),
-      images: [{ url: a.secure_url, isMain: true }, { url: b.secure_url, isMain: true }, { url: a.secure_url }],
+      colors: ['Red', 'Blue'],
+      images: [{ url: a.secure_url, isMain: true, color: 'Red' }, { url: b.secure_url, isMain: true, color: 'Blue' }, { url: a.secure_url }],
     });
     expectStatus(assert, res, 201);
     assert.deepEqual(res.body.product.images.map((i) => [i.url, i.isMain]), [[a.secure_url, true], [b.secure_url, false]]);
+    assert.deepEqual(res.body.product.images.map((i) => i.color || ''), ['Red', 'Blue']);
+  });
+
+  test('IMG-02a an image color must match a declared product color', async () => {
+    const image = cloudinary.addResource('parisutra-test/laces/wrong-color', { tags: ['cat_laces'] });
+    await register('parisutra-test/laces/wrong-color');
+    const res = await admin('POST', '/products', {
+      title: 'Wrong Color Product', price: 100, category: String(fx.laces._id), colors: ['Red'],
+      images: [{ url: image.secure_url, color: 'Blue' }],
+    });
+    expectStatus(assert, res, 400);
+    assert.match(res.body.errors.images, /product colors/);
   });
 
   test('IMG-03 foreign or unsafe image URLs are rejected', async () => {

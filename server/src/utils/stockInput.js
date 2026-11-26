@@ -81,3 +81,20 @@ export function parseExpectedStock(value) {
   }
   return value;
 }
+
+/**
+ * Optional product-edit stock reason. Absent or blank means the caller should use its
+ * system reason. A non-string or over-long value is rejected.
+ */
+export function parseOptionalStockReason(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') {
+    throw new StockInputError('Reason must be text', { stockReason: 'invalid' });
+  }
+  if (!value.trim()) return null;
+  const text = value.trim().replace(/\s+/g, ' ');
+  if (text.length > MAX_REASON_LENGTH) {
+    throw new StockInputError(`Reason must be at most ${MAX_REASON_LENGTH} characters`, { stockReason: 'too long' });
+  }
+  return text;
+}

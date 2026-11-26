@@ -14,7 +14,7 @@ describe('Dashboard data contract', { skip: ctx.skipReason }, () => {
     for (let i = 0; i < 8; i += 1) {
       await ctx.models.Product.create({ title: `Bulk ${i}`, slug: `bulk-${i}`, category: fx.laces._id, price: 10 + i, stock: 5 });
     }
-    await ctx.placeOrder(fx.tokens.customer, [{ productId: String(fx.lace._id), quantity: 1 }]);
+    await ctx.createOrderFixture({ user: fx.customer, items: [{ productId: String(fx.lace._id), quantity: 1 }] });
   });
 
   test('DASH-05 /products pagination.total equals the true active product count (usable for the Products KPI)', async () => {

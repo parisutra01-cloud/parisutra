@@ -90,8 +90,8 @@ describe('Responsive admin layout', { skip: ctx.skipReason }, () => {
   before(async () => {
     fx = await ctx.seed();
     await ctx.models.Product.updateOne({ _id: fx.lace._id }, { stock: 20 });
-    const placed = await ctx.placeOrder(fx.tokens.customer, [{ productId: String(fx.lace._id), quantity: 2 }]);
-    orderId = placed.body.order._id;
+    const placed = await ctx.createOrderFixture({ user: fx.customer, items: [{ productId: String(fx.lace._id), quantity: 2 }], reserveStock: true });
+    orderId = placed._id;
     vite = await startViteDevServer({ clientDir: CLIENT_DIR, port: vitePort, apiBase: ctx.base });
     origin = vite.origin;
     browser = await launchBrowser();

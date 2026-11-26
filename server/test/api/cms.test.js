@@ -28,10 +28,10 @@ describe('CMS / contact / wholesale APIs', { skip: ctx.skipReason }, () => {
   });
 
   test('CMS-11 public homepage shows only published, already-live hero banners', async () => {
-    await admin('POST', '/cms/banners', { title: 'Live', imageUrl: '/a.jpg', status: 'published', placement: 'homepage-hero' });
-    await admin('POST', '/cms/banners', { title: 'Draft', imageUrl: '/a.jpg', status: 'draft', placement: 'homepage-hero' });
+    await admin('POST', '/cms/banners', { title: 'Live', imageUrl: '/images/a.jpg', status: 'published', placement: 'homepage-hero' });
+    await admin('POST', '/cms/banners', { title: 'Draft', imageUrl: '/images/a.jpg', status: 'draft', placement: 'homepage-hero' });
     await admin('POST', '/cms/banners', {
-      title: 'Future', imageUrl: '/a.jpg', status: 'published', placement: 'homepage-hero', publishAt: new Date(Date.now() + 86400000).toISOString(),
+      title: 'Future', imageUrl: '/images/a.jpg', status: 'published', placement: 'homepage-hero', publishAt: new Date(Date.now() + 86400000).toISOString(),
     });
     const res = await ctx.request('GET', '/cms/public/homepage');
     expectStatus(assert, res, 200);

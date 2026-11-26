@@ -21,6 +21,18 @@ export function isDatabaseError(err) {
   return Boolean(err) && (DB_ERROR_NAMES.has(err.name) || err.code === 11000);
 }
 
+/**
+ * Mongo codes that usually mean bad client input (not an outage):
+ *   66 — ImmutableField (e.g. trying to $set `_id`)
+ *    2 — BadValue (malformed update / invalid operator values)
+ * Mapped to HTTP 400 before the generic DB → 503 branch (QA-18).
+ */
+const CLIENT_FAULT_MONGO_CODES = new Set([66, 2]);
+
+export function isClientFaultMongoError(err) {
+  return Boolean(err) && CLIENT_FAULT_MONGO_CODES.has(err.code);
+}
+
 function fieldLabel(path) {
   if (!path || path === '_id') return 'id';
   return String(path);
@@ -57,6 +69,10 @@ export function toHttpError(err) {
       status: 409,
       body: { message: field ? `A record with this ${field} already exists` : 'Duplicate record' },
     };
+  }
+  // Client-caused Mongo faults (immutable _id, bad update value) → 400, not 503 (QA-18).
+  if (isClientFaultMongoError(err)) {
+    return { status: 400, body: { message: 'Invalid update' } };
   }
   if (isDatabaseError(err)) {
     return { status: 503, body: { message: 'Service temporarily unavailable' } };

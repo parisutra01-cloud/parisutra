@@ -37,9 +37,9 @@ function HeaderSearch() {
   );
 }
 
-function IconLabel({ to, label, badge, children }) {
-  return (
-    <Link to={to} className="flex flex-col items-center gap-0.5 text-[11px] font-medium text-neutral-600 hover:text-maroon">
+function IconLabel({ to, onClick, label, badge, children }) {
+  const content = (
+    <>
       <span className="relative text-neutral-700">
         {children}
         {badge > 0 && (
@@ -49,6 +49,20 @@ function IconLabel({ to, label, badge, children }) {
         )}
       </span>
       {label}
+    </>
+  );
+
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className="flex flex-col items-center gap-0.5 text-[11px] font-medium text-neutral-600 hover:text-maroon transition cursor-pointer">
+        {content}
+      </button>
+    );
+  }
+
+  return (
+    <Link to={to} className="flex flex-col items-center gap-0.5 text-[11px] font-medium text-neutral-600 hover:text-maroon transition">
+      {content}
     </Link>
   );
 }
@@ -93,7 +107,7 @@ function ShopNav({ onNavigate, className }) {
 
 export default function Header() {
   const { user } = useAuth();
-  const { count } = useCart();
+  const { count, openCart } = useCart();
   const { count: wishlistCount } = useWishlist();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -128,7 +142,7 @@ export default function Header() {
               <path d="M12 19s-7-4.4-7-9a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 4.6-7 9-7 9z" />
             </svg>
           </IconLabel>
-          <IconLabel to="/cart" label="Cart" badge={count}>
+          <IconLabel onClick={openCart} label="Cart" badge={count}>
             <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
               <path d="M6.5 8h11l-.8 11.5h-9.4z" />
               <path d="M9 8V6.8A3 3 0 0 1 12 3.8 3 3 0 0 1 15 6.8V8" />
@@ -152,7 +166,7 @@ export default function Header() {
             <BrandLogo size="header" />
           </div>
           <div className="flex justify-end">
-            <IconLabel to="/cart" label="" badge={count}>
+            <IconLabel onClick={openCart} label="" badge={count}>
               <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
                 <path d="M6.5 8h11l-.8 11.5h-9.4z" />
                 <path d="M9 8V6.8A3 3 0 0 1 12 3.8 3 3 0 0 1 15 6.8V8" />

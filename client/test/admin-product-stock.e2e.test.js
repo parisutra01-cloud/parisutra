@@ -71,7 +71,7 @@ describe('Product edit form and concurrent stock changes', { skip: ctx.skipReaso
   test('PSE-01 open at 10, a customer buys 2, the admin saves a title change: stock stays 8 and is not sent', async () => {
     await reset(10);
     await openEdit('10');
-    assert.equal((await ctx.placeOrder(fx.tokens.customer, [{ productId: id, quantity: 2 }])).status, 201);
+    await P().updateOne({ _id: id }, { $inc: { stock: -2 } }); // synthetic concurrent sale; no checkout/payment flow
     await fill('title', 'Gold Lace (edited)');
     await save();
     assert.ok(await savedAndLeft(), 'saved');
@@ -119,7 +119,7 @@ describe('Product edit form and concurrent stock changes', { skip: ctx.skipReaso
   test('PSE-05 stock changed while the form was open: conflict shown, nothing saved, no automatic retry', async () => {
     await reset(10);
     await openEdit('10');
-    assert.equal((await ctx.placeOrder(fx.tokens.customer, [{ productId: id, quantity: 2 }])).status, 201);
+    await P().updateOne({ _id: id }, { $inc: { stock: -2 } }); // synthetic concurrent sale; no checkout/payment flow
     await fill('title', 'Should not save yet');
     await fill('stock', '15');
     await save();

@@ -8,7 +8,7 @@ import { createTestContext, expectStatus } from '../helpers/harness.js';
 const ctx = await createTestContext(import.meta.url);
 after(() => ctx.close());
 
-describe('COD payment recording (QA-04)', { skip: ctx.skipReason }, () => {
+describe('COD payment recording (owner-excluded feature)', { skip: ctx.skipReason || 'Online-only payment policy excludes COD recording tests.' }, () => {
   let fx; let admin2;
   before(async () => {
     fx = await ctx.seed();

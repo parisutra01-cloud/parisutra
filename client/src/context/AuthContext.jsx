@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { signInWithPopup, signOut } from 'firebase/auth';
 import { api } from '../api/client.js';
-import { firebaseAuth, googleAuthProvider, isFirebaseConfigured } from '../lib/firebase.js';
+import { getFirebaseClient, isFirebaseConfigured } from '../lib/firebase.js';
 import { SESSION_CHECK_TIMEOUT_MS, describeSessionFailure, isSessionRejected } from '../utils/sessionCheck.js';
 
 const AuthContext = createContext(null);
@@ -29,9 +28,7 @@ export function AuthProvider({ children }) {
     setSessionError(null);
     setLoading(false);
     setUser(null);
-    if (firebaseAuth) {
-      signOut(firebaseAuth).catch(() => {});
-    }
+    getFirebaseClient().then((client) => client?.signOut(client.auth)).catch(() => {});
   }, []);
 
   /**
@@ -89,10 +86,11 @@ export function AuthProvider({ children }) {
   }, [persist]);
 
   const loginWithGoogle = useCallback(async () => {
-    if (!isFirebaseConfigured || !firebaseAuth) {
+    const firebase = await getFirebaseClient();
+    if (!firebase) {
       throw new Error('Google sign-in is not configured. Add the VITE_FIREBASE_* keys to server/.env and restart the client.');
     }
-    const result = await signInWithPopup(firebaseAuth, googleAuthProvider);
+    const result = await firebase.signInWithPopup(firebase.auth, firebase.provider);
     const idToken = await result.user.getIdToken();
     const data = await api('/auth/google', {
       method: 'POST',

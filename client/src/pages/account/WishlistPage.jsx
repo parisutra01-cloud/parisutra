@@ -1,5 +1,5 @@
 import { Link, NavLink } from 'react-router-dom';
-import { useWishlist, DEFAULT_WISHLIST_ITEMS } from '../../context/WishlistContext.jsx';
+import { useWishlist } from '../../context/WishlistContext.jsx';
 import { useCart } from '../../context/CartContext.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 
@@ -176,7 +176,7 @@ export default function WishlistPage() {
   const { addItem } = useCart();
   const { user, logout } = useAuth();
 
-  const displayName = user?.name || 'Ananya Sharma';
+  const displayName = user?.name || 'Customer';
   const displayEmail = user?.email || 'ananya.sharma@gmail.com';
   const initials = displayName
     .split(' ')
@@ -303,17 +303,10 @@ export default function WishlistPage() {
                 <p className="mt-1 text-xs text-neutral-500">
                   Save your favorite laces, latkans, trims, and embellishments here.
                 </p>
-                <div className="mt-5 flex flex-wrap justify-center gap-3">
+                <div className="mt-5 flex justify-center">
                   <Link to="/new-arrivals" className="btn-primary text-xs">
                     Explore Collection →
                   </Link>
-                  <button
-                    type="button"
-                    onClick={() => setProducts(DEFAULT_WISHLIST_ITEMS)}
-                    className="rounded-md border border-maroon/40 bg-white px-4 py-2 text-xs font-semibold text-maroon hover:bg-maroon hover:text-white"
-                  >
-                    Restore Sample Wishlist
-                  </button>
                 </div>
               </div>
             ) : (

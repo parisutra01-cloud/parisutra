@@ -10,10 +10,11 @@
  * Banners created before versioning was enforced may have no `__v` at all. They are treated as
  * version 0: the client sends 0, and the first save sets them to 1.
  *
- * Field validation itself is unchanged (QA-10 is separate). Only the fields that control
- * concurrency or identity are handled here.
+ * Content-field allow-listing and value validation live in cmsInput.js (QA-10). This module only
+ * handles concurrency / identity: version, body `_id` match, and refusing `$` operators.
  */
 import mongoose from 'mongoose';
+import { BANNER_WRITE_KEYS } from './cmsInput.js';
 
 export class BannerUpdateError extends Error {
   constructor(status, message, code) {
@@ -57,7 +58,9 @@ export function parseBannerUpdate(id, body) {
   for (const [key, value] of Object.entries(input)) {
     // Update operators ($inc, $set, …) would bypass the version check; field names can't start with "$".
     if (key.startsWith('$')) throw new BannerUpdateError(400, MESSAGES.operator, 'INVALID_FIELD');
-    if (!SERVER_MANAGED.has(key)) update[key] = value;
+    if (SERVER_MANAGED.has(key)) continue;
+    // QA-10: only known banner fields reach $set (unknown / mass-assigned keys are dropped).
+    if (BANNER_WRITE_KEYS.has(key)) update[key] = value;
   }
   return { expectedVersion, update };
 }

@@ -8,6 +8,9 @@ const contactMessageSchema = new mongoose.Schema(
     subject: { type: String, required: true },
     message: { type: String, required: true },
     status: { type: String, enum: ['new', 'read', 'replied'], default: 'new' },
+    archived: { type: Boolean, default: false },
+    reply: { type: String, maxlength: 5000 },
+    repliedAt: Date,
   },
   { timestamps: true }
 );

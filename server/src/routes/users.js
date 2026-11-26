@@ -1,12 +1,23 @@
 import { asyncRouter } from '../utils/asyncRouter.js';
 import { User } from '../models/User.js';
 import { Product } from '../models/Product.js';
-import { authRequired } from '../middleware/auth.js';
+import { authRequired, adminRequired } from '../middleware/auth.js';
 import { serializeUser } from '../utils/userSerializer.js';
+import {
+  AdminCustomerError,
+  getAdminCustomer,
+  listAdminCustomers,
+  updateAdminCustomer,
+} from '../services/adminCustomerService.js';
 
 const router = asyncRouter();
 
 router.use(authRequired);
+
+function adminCustomerFail(res, next, err) {
+  if (err instanceof AdminCustomerError) return res.status(err.status).json({ message: err.message });
+  return next(err);
+}
 
 router.get('/profile', async (req, res) => {
   const user = await User.findById(req.userId);
@@ -74,7 +85,7 @@ router.put('/addresses/:addressId', async (req, res) => {
   Object.assign(addr, req.body);
   if (req.body.isDefault) {
     user.addresses.forEach((a) => {
-      a.isDefault = a._id.toString() !== req.params.addressId;
+      a.isDefault = false;
     });
     addr.isDefault = true;
   }
@@ -134,6 +145,34 @@ router.put('/wishlist/sync', async (req, res) => {
   user.wishlist = [...merged];
   await user.save();
   res.json({ wishlistIds: user.wishlist.map((w) => w.toString()) });
+});
+
+/**
+ * Admin customer management (QA-05). Registered after named self-service routes so
+ * /profile, /wishlist, etc. keep their handlers. role=customer only.
+ */
+router.get('/', authRequired, adminRequired, async (req, res, next) => {
+  try {
+    res.json(await listAdminCustomers(req.query));
+  } catch (err) {
+    adminCustomerFail(res, next, err);
+  }
+});
+
+router.get('/:id', authRequired, adminRequired, async (req, res, next) => {
+  try {
+    res.json(await getAdminCustomer(req.params.id));
+  } catch (err) {
+    adminCustomerFail(res, next, err);
+  }
+});
+
+router.patch('/:id', authRequired, adminRequired, async (req, res, next) => {
+  try {
+    res.json(await updateAdminCustomer(req.params.id, req.body));
+  } catch (err) {
+    adminCustomerFail(res, next, err);
+  }
 });
 
 export default router;

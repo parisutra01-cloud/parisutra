@@ -18,7 +18,7 @@ describe('Admin token revocation (QA-03)', { skip: ctx.skipReason }, () => {
 
   before(async () => {
     fx = await ctx.seed();
-    order = (await ctx.placeOrder(fx.tokens.customer, [{ productId: String(fx.lace._id), quantity: 1 }])).body.order;
+    order = await ctx.createOrderFixture({ user: fx.customer, items: [{ productId: String(fx.lace._id), quantity: 1 }] });
     readEndpoints = [
       ['GET', '/orders'],
       ['GET', '/orders/stats'],
@@ -161,7 +161,7 @@ describe('Admin token revocation (QA-03)', { skip: ctx.skipReason }, () => {
     expectStatus(assert, await ctx.request('GET', '/users/profile', { token: t }), 200, '/users/profile');
     expectStatus(assert, await ctx.request('GET', '/orders/my', { token: t }), 200, '/orders/my');
     expectStatus(assert, await ctx.request('GET', `/orders/my/${order._id}`, { token: t }), 200, '/orders/my/:id');
-    expectStatus(assert, await ctx.placeOrder(t, [{ productId: String(fx.lace._id), quantity: 1 }]), 201, 'checkout');
+    expectStatus(assert, await ctx.placeOrder(t, [{ productId: String(fx.lace._id), quantity: 1 }]), 403, 'checkout is unavailable until online payment is verified');
   });
 
   test('REV-13 login and registration still work, and a new admin login gets admin access', async () => {

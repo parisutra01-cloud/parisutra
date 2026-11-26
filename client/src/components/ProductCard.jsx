@@ -7,7 +7,7 @@ import StarRating from './StarRating.jsx';
 export default function ProductCard({ product, variant = 'default' }) {
   const { addItem } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
-  const wished = isWishlisted(product._id);
+  const wished = isWishlisted(product);
   const image = product.images?.find((i) => i.isMain)?.url || product.images?.[0]?.url || '/images/product-1.jpg';
   const rating = product.rating ?? 4.8;
   const isHome = variant === 'home';
@@ -26,7 +26,8 @@ export default function ProductCard({ product, variant = 'default' }) {
           }`}
           onClick={(e) => {
             e.preventDefault();
-            toggleWishlist(product._id);
+            e.stopPropagation();
+            toggleWishlist(product);
           }}
           aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
         >

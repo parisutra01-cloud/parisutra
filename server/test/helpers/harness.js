@@ -292,6 +292,62 @@ export async function createTestContext(fileUrl, { extraEnv = {}, replicaSet = t
   }
 
   const shippingAddress = { fullName: 'Test', phone: '9999999999', line1: 'Test line', city: 'Test', state: 'Test', pincode: '400001' };
+  let fixtureOrderSequence = 0;
+  /**
+   * Seeds a synthetic already-created order for history/admin/status tests. This bypasses checkout
+   * and payment entirely; `reserveStock` only prepares the persisted inventory snapshot so a
+   * cancellation test can verify the restore path without simulating a customer purchase.
+   */
+  async function createOrderFixture({ user, items = [], reserveStock = false, ...overrides } = {}) {
+    const owner = user || (await models.User.findOne({ role: 'customer' }));
+    if (!owner) throw new Error('createOrderFixture requires a seeded customer');
+    const snapshot = [];
+    for (const line of items) {
+      const product = await models.Product.findById(line.productId || line.product);
+      if (!product) throw new Error(`Missing fixture product ${line.productId || line.product}`);
+      snapshot.push({
+        product: product._id,
+        title: product.title,
+        image: product.images?.find((image) => image.isMain)?.url || product.images?.[0]?.url || '',
+        unit: product.unit || 'piece',
+        price: product.price,
+        quantity: line.quantity,
+      });
+    }
+    if (reserveStock) {
+      for (const line of snapshot) {
+        const result = await models.Product.updateOne(
+          { _id: line.product, stock: { $gte: line.quantity } },
+          { $inc: { stock: -line.quantity } },
+        );
+        if (!result.modifiedCount) throw new Error(`Insufficient fixture stock for ${line.title}`);
+      }
+    }
+    const subtotal = snapshot.reduce((sum, line) => sum + line.price * line.quantity, 0);
+    fixtureOrderSequence += 1;
+    return models.Order.create({
+      orderNumber: `AL${900000 + fixtureOrderSequence}`,
+      user: owner._id,
+      customerName: owner.name,
+      customerEmail: owner.email,
+      customerPhone: owner.phone || '9999999999',
+      items: snapshot,
+      subtotal,
+      shipping: 0,
+      total: subtotal,
+      paymentMethod: 'paid',
+      paymentStatus: 'paid',
+      status: 'pending',
+      shippingAddress,
+      ...(reserveStock ? {
+        stockReservation: {
+          reservedAt: new Date(),
+          lines: snapshot.map(({ product, quantity }) => ({ product, quantity })),
+        },
+      } : {}),
+      ...overrides,
+    });
+  }
   function placeOrder(token, items) {
     return request('POST', '/orders', {
       token,
@@ -317,6 +373,7 @@ export async function createTestContext(fileUrl, { extraEnv = {}, replicaSet = t
     createUser,
     signToken,
     placeOrder,
+    createOrderFixture,
     restartApi,
     /** Everything the API process printed to stdout so far. */
     apiStdout: () => apiOutput,

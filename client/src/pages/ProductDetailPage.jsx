@@ -7,6 +7,7 @@ import { useWishlist } from '../context/WishlistContext.jsx';
 import { addRecentlyViewed } from '../hooks/useRecentlyViewed.js';
 import { formatPrice, unitLabel } from '../utils/format.js';
 import StarRating from '../components/StarRating.jsx';
+import ProductReviewsSection from '../components/reviews/ProductReviewsSection.jsx';
 import { EMBELLISHMENTS_PRODUCTS } from '../data/embellishmentsData.js';
 import { LATKANS_PRODUCTS, LATKANS_FAVOURITES } from '../data/latkansData.js';
 import { NEW_ARRIVALS_PRODUCTS, NEW_ARRIVALS_TRENDING } from '../data/newArrivalsData.js';
@@ -19,6 +20,8 @@ export default function ProductDetailPage() {
   const { slug } = useParams();
   const [product, setProduct] = useState(null);
   const [qty, setQty] = useState(1);
+  const [selectedColor, setSelectedColor] = useState('all');
+  const [selectedImageUrl, setSelectedImageUrl] = useState('');
   const [error, setError] = useState('');
   const [showWholesale, setShowWholesale] = useState(false);
   const { addItem } = useCart();
@@ -163,6 +166,11 @@ export default function ProductDetailPage() {
       });
   }, [slug]);
 
+  useEffect(() => {
+    setSelectedColor('all');
+    setSelectedImageUrl('');
+  }, [product?.slug]);
+
   if (error) {
     return <p className="py-20 text-center">{error}</p>;
   }
@@ -170,8 +178,15 @@ export default function ProductDetailPage() {
     return <p className="py-20 text-center text-neutral-500">Loading…</p>;
   }
 
-  const images = product.images?.length ? product.images : [{ url: '/images/product-1.jpg', isMain: true }];
-  const main = images.find((i) => i.isMain) || images[0];
+  const allImages = product.images?.length ? product.images : [{ url: '/images/product-1.jpg', isMain: true }];
+  const matchingColorImages = selectedColor === 'all' ? [] : allImages.filter((image) => image.color === selectedColor);
+  const sharedImages = selectedColor === 'all' ? [] : allImages.filter((image) => !image.color);
+  const images = selectedColor === 'all' ? allImages : matchingColorImages.length ? matchingColorImages : sharedImages;
+  const main = images.find((image) => image.url === selectedImageUrl)
+    || (selectedColor !== 'all' && images.find((image) => image.color === selectedColor && image.isMain))
+    || (selectedColor !== 'all' && images.find((image) => image.color === selectedColor))
+    || images.find((image) => image.isMain)
+    || images[0];
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
@@ -183,13 +198,13 @@ export default function ProductDetailPage() {
       <div className="mt-6 grid gap-10 lg:grid-cols-2">
         <div className="space-y-4">
           <div className="aspect-square overflow-hidden rounded-2xl bg-blush">
-            <img src={main.url} alt={product.title} className="h-full w-full object-cover" />
+            {main ? <img data-testid="product-main-image" src={main.url} alt={product.title} className="h-full w-full object-cover" /> : <p className="flex h-full items-center justify-center px-6 text-center text-sm text-neutral-500">No images assigned to {selectedColor} yet.</p>}
           </div>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             {images.map((img, idx) => (
-              <div key={idx} className="h-20 w-20 overflow-hidden rounded-lg border border-neutral-200">
+              <button key={img.url || idx} type="button" onClick={() => setSelectedImageUrl(img.url)} aria-label={`Show product image ${idx + 1}`} className={`h-20 w-20 overflow-hidden rounded-lg border ${main.url === img.url ? 'border-maroon ring-2 ring-maroon/20' : 'border-neutral-200'}`}>
                 <img src={img.url} alt="" className="h-full w-full object-cover" />
-              </div>
+              </button>
             ))}
           </div>
         </div>
@@ -209,6 +224,18 @@ export default function ProductDetailPage() {
           </div>
           <p className="mt-6 text-sm leading-relaxed text-neutral-700">{product.shortDescription}</p>
 
+          {product.colors?.length > 0 && (
+            <div className="mt-6">
+              <h3 className="text-sm font-semibold text-neutral-700">Preview images for: {selectedColor === 'all' ? 'All colors' : selectedColor}</h3>
+              <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Filter product images by color">
+                <button type="button" onClick={() => { setSelectedColor('all'); setSelectedImageUrl(''); }} aria-pressed={selectedColor === 'all'} className={`rounded-full border px-3 py-1.5 text-xs ${selectedColor === 'all' ? 'border-maroon bg-blush text-maroon' : 'border-neutral-300'}`}>All images</button>
+                {product.colors.map((color) => (
+                  <button key={color} type="button" data-testid={`product-color-option-${color}`} onClick={() => { setSelectedColor(color); setSelectedImageUrl(''); }} aria-pressed={selectedColor === color} className={`rounded-full border px-3 py-1.5 text-xs ${selectedColor === color ? 'border-maroon bg-blush text-maroon' : 'border-neutral-300'}`}>{color}</button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {product.stock <= product.lowStockAlert && product.trackStock && (
             <p className="mt-4 text-sm text-amber-700">Only {product.stock} left in stock</p>
           )}
@@ -225,9 +252,9 @@ export default function ProductDetailPage() {
             <button
               type="button"
               className="btn-outline"
-              onClick={() => toggleWishlist(product._id)}
+              onClick={() => toggleWishlist(product)}
             >
-              {isWishlisted(product._id) ? 'In Wishlist' : 'Add to Wishlist'}
+              {isWishlisted(product) ? 'In Wishlist' : 'Add to Wishlist'}
             </button>
           </div>
 
@@ -252,6 +279,13 @@ export default function ProductDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* Customer Reviews & Ratings Section */}
+      <ProductReviewsSection
+        productId={product._id}
+        productSlug={product.slug || slug}
+        productTitle={product.title}
+      />
     </div>
   );
 }

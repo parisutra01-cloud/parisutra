@@ -2,7 +2,17 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
 const CartContext = createContext(null);
 const STORAGE_KEY = 'arc_cart';
+const COUPON_KEY = 'arc_cart_coupon';
 const INIT_KEY = 'arc_cart_seeded_v1';
+
+function loadCoupon() {
+  try {
+    const raw = localStorage.getItem(COUPON_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
 
 export const DEFAULT_CART_ITEMS = [
   {
@@ -58,39 +68,51 @@ export const DEFAULT_CART_ITEMS = [
 function loadCart() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    const seeded = localStorage.getItem(INIT_KEY);
-    if (!seeded && (!raw || raw === '[]')) {
-      localStorage.setItem(INIT_KEY, 'true');
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_CART_ITEMS));
-      return DEFAULT_CART_ITEMS;
-    }
-    return JSON.parse(raw || '[]');
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    // Clean out mock demo items so new & returning visitors start clean
+    return parsed.filter((item) => !String(item.productId || '').startsWith('cart-default-'));
   } catch {
-    return DEFAULT_CART_ITEMS;
+    return [];
   }
 }
 
 export function CartProvider({ children }) {
   const [items, setItems] = useState(loadCart);
+  const [coupon, setCouponState] = useState(loadCoupon);
+  const [isCartOpen, setIsCartOpen] = useState(false);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
   }, [items]);
 
-  const addItem = (product, quantity = 1) => {
+  useEffect(() => {
+    if (coupon) localStorage.setItem(COUPON_KEY, JSON.stringify(coupon));
+    else localStorage.removeItem(COUPON_KEY);
+  }, [coupon]);
+
+  const setCoupon = (next) => setCouponState(next);
+  const clearCoupon = () => setCouponState(null);
+  const openCart = () => setIsCartOpen(true);
+  const closeCart = () => setIsCartOpen(false);
+
+  const addItem = (product, quantity = 1, options = { openDrawer: true }) => {
     setItems((prev) => {
       const id = product._id || product.productId || product.slug;
       const idx = prev.findIndex((i) => i.productId === id);
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = { ...next[idx], quantity: next[idx].quantity + quantity };
-        return next;
-      }
       const image =
         product.image ||
         product.images?.find((img) => img.isMain)?.url ||
         product.images?.[0]?.url ||
         '/images/product-1.jpg';
+
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = { ...next[idx], quantity: next[idx].quantity + quantity };
+        return next;
+      }
+
       return [
         ...prev,
         {
@@ -107,6 +129,10 @@ export function CartProvider({ children }) {
         },
       ];
     });
+
+    if (options?.openDrawer !== false) {
+      setIsCartOpen(true);
+    }
   };
 
   const updateQuantity = (productId, quantity) => {
@@ -121,14 +147,33 @@ export function CartProvider({ children }) {
     setItems((prev) => prev.filter((i) => i.productId !== productId));
   };
 
-  const clearCart = () => setItems([]);
+  const clearCart = () => {
+    setItems([]);
+    setCouponState(null);
+  };
 
   const count = items.reduce((sum, i) => sum + i.quantity, 0);
   const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
 
   const value = useMemo(
-    () => ({ items, count, subtotal, addItem, updateQuantity, removeItem, clearCart, setItems }),
-    [items, count, subtotal]
+    () => ({
+      items,
+      count,
+      subtotal,
+      coupon,
+      setCoupon,
+      clearCoupon,
+      addItem,
+      updateQuantity,
+      removeItem,
+      clearCart,
+      setItems,
+      isCartOpen,
+      openCart,
+      closeCart,
+      setIsCartOpen,
+    }),
+    [items, count, subtotal, coupon, isCartOpen]
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

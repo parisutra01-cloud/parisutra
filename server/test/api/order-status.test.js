@@ -10,7 +10,6 @@ const ctx = await createTestContext(import.meta.url);
 after(() => ctx.close());
 
 const status = ctx.skipReason ? null : await import('../../src/services/orderStatus.js');
-const orderSvc = ctx.skipReason ? null : await import('../../src/services/orderService.js');
 const STATUSES = ['pending', 'processing', 'shipped', 'delivered', 'cancelled'];
 const ADDRESS = { fullName: 'Test', phone: '9999999999', line1: 'Test line', city: 'Test', state: 'Test', pincode: '400001' };
 
@@ -35,9 +34,7 @@ describe('Order status transitions and cancellation', { skip: ctx.skipReason }, 
   const admin = (id, s) => ctx.request('PATCH', `/orders/${id}/status`, { token: fx.tokens.admin, body: { status: s } });
   const customerCancel = (id, token = fx.tokens.customer) => ctx.request('PATCH', `/orders/my/${id}/cancel`, { token });
   async function placeOrder(lines) {
-    const res = await ctx.placeOrder(fx.tokens.customer, lines);
-    expectStatus(assert, res, 201, 'fixture order');
-    return res.body.order;
+    return ctx.createOrderFixture({ user: fx.customer, items: lines, reserveStock: true });
   }
   const laceOrder = (quantity = 1) => placeOrder([{ productId: String(fx.lace._id), quantity }]);
 
@@ -234,21 +231,22 @@ describe('Order status transitions and cancellation', { skip: ctx.skipReason }, 
     assert.equal(r1.body.stockRestoration, 'not-recorded');
     assert.equal(await stockOf(fx.lace._id), 10, 'no inventory inflation');
 
-    // Razorpay-path order (createOrder deducts but does not record): left for Phase 5H.
-    const paid = await orderSvc.createOrder({
-      userId: fx.customer._id, items: [{ productId: String(fx.lace._id), quantity: 2 }], shippingAddress: ADDRESS,
-      paymentMethod: 'razorpay', paymentStatus: 'paid', customerEmail: 'customer@parisutra.test',
+    // Synthetic already-paid, non-reserved historical order; no payment provider/service is called.
+    const paid = await O().create({
+      orderNumber: 'AL99002', user: fx.customer._id, customerEmail: 'customer@parisutra.test',
+      items: [{ product: fx.lace._id, title: 'Test Gold Lace', price: 500, quantity: 2 }],
+      subtotal: 1000, shipping: 0, total: 1000, paymentMethod: 'paid', paymentStatus: 'paid',
     });
-    assert.equal(await stockOf(fx.lace._id), 8);
+    assert.equal(await stockOf(fx.lace._id), 10);
     const r2 = await admin(paid._id, 'cancelled');
     expectStatus(assert, r2, 200);
     assert.equal(r2.body.stockRestoration, 'not-recorded');
     assert.equal(r2.body.order.paymentStatus, 'paid', 'payment fields untouched');
-    assert.equal(await stockOf(fx.lace._id), 8);
+    assert.equal(await stockOf(fx.lace._id), 10, 'a legacy order without a recorded deduction cannot restore stock');
 
     // Untracked product: nothing was reserved, so nothing is restored.
     await P().updateOne({ _id: fx.trim._id }, { stock: 0, trackStock: false });
-    const untracked = await placeOrder([{ productId: String(fx.trim._id), quantity: 3 }]);
+    const untracked = await ctx.createOrderFixture({ user: fx.customer, items: [{ productId: fx.trim._id, quantity: 3 }] });
     expectStatus(assert, await admin(untracked._id, 'cancelled'), 200);
     assert.equal(await stockOf(fx.trim._id), 0);
     await setStock(fx.trim._id, 1000);
@@ -278,11 +276,11 @@ describe('Order status transitions and cancellation', { skip: ctx.skipReason }, 
     assert.ok(!('stockReservation' in track.body.order) && !('cancelledBy' in track.body.order));
   });
 
-  test('OS-13 COD orders record exactly what was reserved', async () => {
+  test('OS-13 synthetic reserved-order fixtures record the exact lines used for restoration', async () => {
     await setStock(fx.lace._id, 50);
-    const order = await placeOrder([{ productId: String(fx.lace._id), quantity: 2 }, { productId: String(fx.lace._id), quantity: 1 }]);
+    const order = await ctx.createOrderFixture({ user: fx.customer, items: [{ productId: fx.lace._id, quantity: 2 }, { productId: fx.lace._id, quantity: 1 }], reserveStock: true });
     const stored = await O().findById(order._id).lean();
     assert.ok(stored.stockReservation.reservedAt);
-    assert.deepEqual(stored.stockReservation.lines.map((l) => [String(l.product), l.quantity]), [[String(fx.lace._id), 3]]);
+    assert.deepEqual(stored.stockReservation.lines.map((l) => [String(l.product), l.quantity]), [[String(fx.lace._id), 2], [String(fx.lace._id), 1]]);
   });
 });

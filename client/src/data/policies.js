@@ -11,7 +11,7 @@ export const POLICIES = {
     title: 'Terms & Conditions',
     body: [
       'By using parisutra.in you agree to these terms. Product images are representative; slight variation may occur in handmade trims.',
-      'Prices are listed in INR and may change without notice. Orders are confirmed once payment or COD acceptance is recorded.',
+      'Prices are listed in INR and may change without notice. Orders are confirmed once payment is recorded.',
       'You agree not to misuse the website or attempt unauthorized access to our systems.',
     ],
   },

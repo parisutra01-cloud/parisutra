@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { authRequired } from '../middleware/auth.js';
 import { PaymentIntent } from '../models/PaymentIntent.js';
-import { buildOrderFromItems, createOrder } from '../services/orderService.js';
+import { buildOrderFromItems, createOrder, withCoupon } from '../services/orderService.js';
+import { CouponError } from '../services/couponService.js';
 import { getRazorpay, isRazorpayEnabled, verifyRazorpaySignature } from '../utils/razorpayClient.js';
 
 const router = Router();
@@ -20,8 +21,17 @@ router.post('/razorpay/prepare', authRequired, async (req, res) => {
       return res.status(503).json({ message: 'Razorpay is not configured on the server' });
     }
 
-    const { items, shippingAddress, customerName, customerEmail, customerPhone } = req.body;
-    const { subtotal, shipping, total } = await buildOrderFromItems(items);
+    const { items, shippingAddress, customerName, customerEmail, customerPhone, couponCode } = req.body;
+    let built = await buildOrderFromItems(items);
+    try {
+      built = await withCoupon(built, { couponCode, userId: req.userId });
+    } catch (err) {
+      if (err instanceof CouponError) {
+        return res.status(err.status).json({ message: err.message });
+      }
+      throw err;
+    }
+    const { subtotal, shipping, total, discount, coupon } = built;
 
     const receipt = `arc_${Date.now()}`;
     const rzOrder = await razorpay.orders.create({
@@ -39,6 +49,9 @@ router.post('/razorpay/prepare', authRequired, async (req, res) => {
       customerPhone,
       subtotal,
       shipping,
+      discount: discount || 0,
+      couponCode: coupon?.code || undefined,
+      coupon: coupon || undefined,
       total,
       razorpayOrderId: rzOrder.id,
     });
@@ -83,6 +96,8 @@ router.post('/razorpay/verify', authRequired, async (req, res) => {
       customerPhone: intent.customerPhone,
       razorpayOrderId,
       razorpayPaymentId,
+      couponCode: intent.couponCode,
+      lockedCoupon: intent.coupon || null,
     });
 
     intent.status = 'completed';

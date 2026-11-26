@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
 import { Product } from '../models/Product.js';
 import { MAX_STOCK } from '../utils/stockInput.js';
+import { isTransactionUnsupported } from './orderStatus.js';
+import {
+  StockLedgerError, actorOrNull, buildMovement, finishNonTransactionLedger, insertMovement, ledgerHooks,
+  markedStockChange, movementKey, recoverOpenLedgers, runWithOptionalTransaction,
+} from './stockLedger.js';
 
 /**
  * Manual stock operations for admins (Phase 5G.2). Each is ONE conditional atomic update on the
@@ -64,13 +69,56 @@ async function currentProduct(productId) {
 }
 
 /**
- * TEMPORARY diagnostic trail: one structured line per successful manual change, written to the
- * server log. It is not a permanent inventory history (the stock movement log is deferred).
- * Contains no customer data, tokens or payment details.
+ * Stdout copy of a stock change that has already been stored as a StockMovement.
+ * The ledger write is the durable record. This line is not written when that insert fails.
  */
 export function logStockChange(entry) {
   console.log(`[stock-audit] ${JSON.stringify({ event: 'stock.manual_change', ...entry, at: new Date().toISOString() })}`);
 }
+
+function ledgerRejection(err) {
+  if (err instanceof StockLedgerError) {
+    return new StockAdjustmentError(503, err.stockApplied
+      ? 'Stock changed but the movement record could not be saved. Review the product stock before trying again.'
+      : 'The stock change was not saved because the movement record could not be written.');
+  }
+  return err;
+}
+
+/**
+ * Applies one stock write and its movement in a transaction when the database allows it.
+ * Without a transaction, the stock change and a crash marker are one update. The marker is
+ * either cleared after the ledger row is written, or the saved snapshot is restored.
+ * A later recovery finishes a marker left by a crash without changing stock a second time.
+ */
+async function commitManualChange({ applyTx, applyStandalone }) {
+  await recoverOpenLedgers();
+  let saved = null;
+  try {
+    await runWithOptionalTransaction(async (session) => {
+      if (!session) {
+        saved = await applyStandalone();
+        return;
+      }
+      const applied = await applyTx(session);
+      if (!applied) return;
+      try {
+        await insertMovement(buildMovement(applied.movement), session);
+      } catch {
+        throw new StockLedgerError('Nothing was saved because the movement record could not be written.');
+      }
+      saved = applied.product;
+    }, {
+      isTransactionUnsupported,
+      startSession: () => mongoose.startSession(),
+    });
+  } catch (err) {
+    throw ledgerRejection(err);
+  }
+  return saved;
+}
+
+const NO_OPEN_MARKER = { pendingStockLedger: { $exists: false } };
 
 export async function adjustStock({ productId, operation, quantity, reason, actorId }) {
   assertId(productId);
@@ -79,8 +127,65 @@ export async function adjustStock({ productId, operation, quantity, reason, acto
     ? { _id: productId, $or: [{ stock: { $lte: MAX_STOCK - quantity } }, { stock: { $exists: false } }] }
     : { _id: productId, stock: { $gte: quantity } };
 
-  const updated = await Product.findOneAndUpdate(filter, { $inc: { stock: delta } }, { new: true, projection: FIELDS }).lean();
-  if (!updated) {
+  const key = movementKey('adjust', [productId, new mongoose.Types.ObjectId()]);
+  const saved = await commitManualChange({
+    applyTx: async (session) => {
+      const updated = await Product.findOneAndUpdate(
+        filter,
+        { $inc: { stock: delta } },
+        { new: true, projection: FIELDS, session },
+      ).lean();
+      if (!updated) return null;
+      return {
+        product: updated,
+        movement: {
+          product: updated._id,
+          delta,
+          previousStock: updated.stock - delta,
+          newStock: updated.stock,
+          reason,
+          actorId,
+          source: 'adjust',
+          idempotencyKey: key,
+        },
+      };
+    },
+    applyStandalone: async () => {
+      const updated = await Product.findOneAndUpdate(
+        { ...filter, ...NO_OPEN_MARKER },
+        markedStockChange({
+          delta,
+          movement: {
+            reason,
+            actorId: actorOrNull(actorId),
+            source: 'adjust',
+            idempotencyKey: key,
+          },
+          rollback: { set: { stock: { $ifNull: ['$stock', 0] } } },
+        }),
+        { new: true, projection: FIELDS },
+      ).lean();
+      if (!updated) return null;
+      const movement = buildMovement({
+        product: updated._id,
+        delta,
+        previousStock: updated.stock - delta,
+        newStock: updated.stock,
+        reason,
+        actorId,
+        source: 'adjust',
+        idempotencyKey: key,
+      });
+      const rollback = { set: { stock: movement.previousStock } };
+      await finishNonTransactionLedger({
+        movement,
+        rollback,
+        ...ledgerHooks(updated._id, key, rollback),
+      });
+      return updated;
+    },
+  });
+  if (!saved) {
     const product = await currentProduct(productId);
     const currentStock = stockValue(product);
     if (operation === 'remove') {
@@ -92,23 +197,82 @@ export async function adjustStock({ productId, operation, quantity, reason, acto
     throw new StockAdjustmentError(409, `Adding ${quantity} would exceed the maximum stock of ${MAX_STOCK.toLocaleString('en-IN')}`, { currentStock });
   }
 
-  const newStock = updated.stock;
+  const newStock = saved.stock;
   const previousStock = newStock - delta;
-  logStockChange({ actorId: String(actorId), productId: String(updated._id), operation, quantity, previousStock, newStock, reason });
-  return { product: view(updated), previousStock, change: delta };
+  logStockChange({ actorId: String(actorId), productId: String(saved._id), operation, quantity, previousStock, newStock, reason });
+  return { product: view(saved), previousStock, change: delta };
 }
 
 export async function setStock({ productId, quantity, expectedStock, reason, actorId }) {
   assertId(productId);
   const filter = { _id: productId, ...expectedStockFilter(expectedStock) };
 
-  const updated = await Product.findOneAndUpdate(filter, { $set: { stock: quantity } }, { new: true, projection: FIELDS }).lean();
-  if (!updated) {
+  const key = movementKey('adjust', [productId, 'set', new mongoose.Types.ObjectId()]);
+  const delta = quantity - expectedStock;
+  const saved = await commitManualChange({
+    applyTx: async (session) => {
+      const updated = await Product.findOneAndUpdate(
+        filter,
+        { $set: { stock: quantity } },
+        { new: true, projection: FIELDS, session },
+      ).lean();
+      if (!updated) return null;
+      return {
+        product: updated,
+        movement: {
+          product: updated._id,
+          delta: updated.stock - expectedStock,
+          previousStock: expectedStock,
+          newStock: updated.stock,
+          reason,
+          actorId,
+          source: 'adjust',
+          idempotencyKey: key,
+        },
+      };
+    },
+    applyStandalone: async () => {
+      const movement = buildMovement({
+        product: productId,
+        delta,
+        previousStock: expectedStock,
+        newStock: quantity,
+        reason,
+        actorId,
+        source: 'adjust',
+        idempotencyKey: key,
+      });
+      const rollback = { set: { stock: expectedStock } };
+      const updated = await Product.findOneAndUpdate(
+        { ...filter, ...NO_OPEN_MARKER },
+        {
+          $set: {
+            stock: quantity,
+            pendingStockLedger: {
+              idempotencyKey: key,
+              phase: 'open',
+              movement: { ...movement, product: undefined },
+              rollback,
+            },
+          },
+        },
+        { new: true, projection: FIELDS },
+      ).lean();
+      if (!updated) return null;
+      await finishNonTransactionLedger({
+        movement,
+        rollback,
+        ...ledgerHooks(updated._id, key, rollback),
+      });
+      return updated;
+    },
+  });
+  if (!saved) {
     const product = await currentProduct(productId);
     const currentStock = stockValue(product);
     throw new StockAdjustmentError(409, `Stock has changed since you looked (now ${currentStock}). Review it and try again.`, { currentStock });
   }
 
-  logStockChange({ actorId: String(actorId), productId: String(updated._id), operation: 'set', quantity, previousStock: expectedStock, newStock: updated.stock, reason });
-  return { product: view(updated), previousStock: expectedStock, change: updated.stock - expectedStock };
+  logStockChange({ actorId: String(actorId), productId: String(saved._id), operation: 'set', quantity, previousStock: expectedStock, newStock: saved.stock, reason });
+  return { product: view(saved), previousStock: expectedStock, change: saved.stock - expectedStock };
 }

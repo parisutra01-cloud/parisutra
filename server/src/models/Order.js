@@ -24,6 +24,14 @@ const orderSchema = new mongoose.Schema(
     items: [orderItemSchema],
     subtotal: Number,
     shipping: { type: Number, default: 0 },
+    // Merchandise discount from a single coupon (not a payment-provider adjustment).
+    discount: { type: Number, default: 0, min: 0 },
+    coupon: {
+      code: String,
+      type: { type: String, enum: ['percent', 'fixed'] },
+      value: Number,
+      discountAmount: Number,
+    },
     total: Number,
     paymentMethod: { type: String, enum: ['paid', 'cod', 'razorpay'], default: 'cod' },
     paymentStatus: { type: String, enum: ['pending', 'paid', 'failed'], default: 'pending' },
@@ -55,6 +63,9 @@ const orderSchema = new mongoose.Schema(
     // their deduction recorded, so their stock is not restored automatically.
     stockReservation: {
       reservedAt: Date,
+      // Set when the reservation was taken outside a transaction, so a crash can be matched
+      // back to this order instead of restoring stock twice.
+      holdId: mongoose.Schema.Types.ObjectId,
       lines: {
         type: [{ product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' }, quantity: Number, _id: false }],
         default: undefined,

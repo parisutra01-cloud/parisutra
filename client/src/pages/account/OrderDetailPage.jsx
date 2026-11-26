@@ -3,15 +3,31 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../../api/client.js';
 import { formatPrice, unitLabel } from '../../utils/format.js';
 
+const RETURN_LABEL = {
+  requested: 'Requested',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  received: 'Received',
+  refunded: 'Refund recorded',
+};
+
 export default function OrderDetailPage() {
   const { id } = useParams();
   const [order, setOrder] = useState(null);
+  const [returnRequest, setReturnRequest] = useState(null);
+  const [reason, setReason] = useState('');
+  const [returnError, setReturnError] = useState('');
+  const [savingReturn, setSavingReturn] = useState(false);
   const [message, setMessage] = useState('');
 
   const load = () => api(`/orders/my/${id}`).then((d) => setOrder(d.order));
+  const loadReturn = () => api(`/returns/mine?orderId=${id}`)
+    .then((d) => setReturnRequest(d.request))
+    .catch(() => setReturnRequest(null));
 
   useEffect(() => {
     load().catch(() => setMessage('Order not found'));
+    loadReturn();
   }, [id]);
 
   const cancel = async () => {
@@ -24,8 +40,29 @@ export default function OrderDetailPage() {
     }
   };
 
+  const submitReturn = async (e) => {
+    e.preventDefault();
+    if (savingReturn) return;
+    setSavingReturn(true);
+    setReturnError('');
+    try {
+      const { request } = await api('/returns', {
+        method: 'POST',
+        body: JSON.stringify({ orderId: id, reason }),
+      });
+      setReturnRequest(request);
+      setReason('');
+    } catch (err) {
+      setReturnError(err.message || 'The return could not be requested.');
+    } finally {
+      setSavingReturn(false);
+    }
+  };
+
   if (message && !order) return <p className="text-red-600">{message}</p>;
   if (!order) return <p>Loading…</p>;
+
+  const openReturn = returnRequest && returnRequest.status !== 'rejected';
 
   return (
     <div className="rounded-xl border border-neutral-200 bg-white p-6">
@@ -60,6 +97,40 @@ export default function OrderDetailPage() {
       )}
       {['pending', 'processing'].includes(order.status) && (
         <button type="button" className="btn-outline mt-6 text-xs" onClick={cancel}>Cancel order</button>
+      )}
+      {order.status === 'delivered' && (
+        <section className="mt-8 border-t border-neutral-100 pt-6" data-testid="return-request">
+          <h3 className="font-medium text-maroon">Return request</h3>
+          {returnRequest && (
+            <div className="mt-3 rounded-lg border border-neutral-200 bg-neutral-50 p-3 text-sm">
+              <p>Status: <strong>{RETURN_LABEL[returnRequest.status] || returnRequest.status}</strong></p>
+              <p className="mt-1 text-neutral-700">{returnRequest.reason}</p>
+              {returnRequest.refundRecordingStatus === 'recorded' && (
+                <p className="mt-2 text-xs text-neutral-600">
+                  Admin-recorded refund: {formatPrice(returnRequest.refundAmount)}. This is a record only. It does not mean the money has been transferred.
+                </p>
+              )}
+            </div>
+          )}
+          {!openReturn && (
+            <form onSubmit={submitReturn} className="mt-3 space-y-2">
+              <label className="block text-sm" htmlFor="return-reason">Reason for return</label>
+              <textarea
+                id="return-reason"
+                required
+                maxLength={500}
+                rows={3}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                className="input-field"
+              />
+              {returnError && <p className="text-sm text-red-600">{returnError}</p>}
+              <button type="submit" className="btn-outline text-xs" disabled={savingReturn}>
+                {savingReturn ? 'Sending…' : 'Request return'}
+              </button>
+            </form>
+          )}
+        </section>
       )}
     </div>
   );

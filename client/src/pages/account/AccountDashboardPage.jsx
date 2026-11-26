@@ -1,148 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useCart } from '../../context/CartContext.jsx';
 import { useWishlist } from '../../context/WishlistContext.jsx';
-
-const RECENT_ORDERS = [
-  {
-    id: 'AL12345',
-    number: 'Order #AL12345',
-    date: '12 Oct 2026',
-    status: 'Delivered',
-    statusClass: 'bg-[#E6F5EA] text-[#2F7D46]',
-    total: 1240,
-    image: '/images/product-2.jpg',
-  },
-  {
-    id: 'AL12344',
-    number: 'Order #AL12344',
-    date: '05 Oct 2026',
-    status: 'Shipped',
-    statusClass: 'bg-[#E5F0FF] text-[#2B6CB0]',
-    total: 890,
-    image: '/images/provided-floral-lace.jpg',
-  },
-  {
-    id: 'AL12343',
-    number: 'Order #AL12343',
-    date: '28 Sep 2026',
-    status: 'Processing',
-    statusClass: 'bg-[#FFF4DB] text-[#B7791F]',
-    total: 1560,
-    image: '/images/product-4.jpg',
-  },
-  {
-    id: 'AL12342',
-    number: 'Order #AL12342',
-    date: '15 Sep 2026',
-    status: 'Delivered',
-    statusClass: 'bg-[#E6F5EA] text-[#2F7D46]',
-    total: 720,
-    image: '/images/product-12.jpg',
-  },
-];
-
-const SAVED_ADDRESSES = [
-  {
-    id: 'addr-1',
-    label: 'Home',
-    isDefault: true,
-    name: 'Ananya Sharma',
-    lines: ['123, Shree Residency,', 'Bodakdev, Ahmedabad,', 'Gujarat 380054, India'],
-    phone: '+91 98765 43210',
-    icon: (
-      <svg viewBox="0 0 24 24" className="h-4 w-4 text-[#7A1C24]" fill="none" stroke="currentColor" strokeWidth="1.8">
-        <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-        <polyline points="9 22 9 12 15 12 15 22" />
-      </svg>
-    ),
-  },
-  {
-    id: 'addr-2',
-    label: 'Office',
-    isDefault: false,
-    name: 'Ananya Sharma',
-    lines: ['A-502, Signature Tower,', 'Prahlad Nagar, Ahmedabad,', 'Gujarat 380015, India'],
-    phone: '+91 98765 43210',
-    icon: (
-      <svg viewBox="0 0 24 24" className="h-4 w-4 text-[#7A1C24]" fill="none" stroke="currentColor" strokeWidth="1.8">
-        <rect x="4" y="2" width="16" height="20" rx="2" ry="2" />
-        <line x1="9" y1="6" x2="9.01" y2="6" />
-        <line x1="15" y1="6" x2="15.01" y2="6" />
-        <line x1="9" y1="10" x2="9.01" y2="10" />
-        <line x1="15" y1="10" x2="15.01" y2="10" />
-        <line x1="9" y1="14" x2="9.01" y2="14" />
-        <line x1="15" y1="14" x2="15.01" y2="14" />
-        <path d="M9 22v-4h6v4" />
-      </svg>
-    ),
-  },
-  {
-    id: 'addr-3',
-    label: 'Other',
-    isDefault: false,
-    name: 'Ananya Sharma',
-    lines: ['B-12, Lake View Apartments,', 'Thaltej, Ahmedabad,', 'Gujarat 380059, India'],
-    phone: '+91 98765 43210',
-    icon: (
-      <svg viewBox="0 0 24 24" className="h-4 w-4 text-[#7A1C24]" fill="currentColor">
-        <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5z" />
-      </svg>
-    ),
-  },
-];
-
-const DASHBOARD_WISHLIST = [
-  {
-    _id: 'dw-1',
-    slug: 'pearl-beaded-bridal-lace',
-    title: 'Pearl Beaded Gold Lace',
-    size: '(2.5 cm)',
-    price: 320,
-    unit: 'Meter',
-    rating: 4.9,
-    reviewCount: 96,
-    image: '/images/provided-pearl-lace.jpg',
-    images: [{ url: '/images/provided-pearl-lace.jpg', isMain: true }],
-  },
-  {
-    _id: 'dw-2',
-    slug: 'mirror-work-border',
-    title: 'Mirror Work Lace',
-    size: '(4 cm)',
-    price: 280,
-    unit: 'Meter',
-    rating: 4.8,
-    reviewCount: 82,
-    image: '/images/product-9.jpg',
-    images: [{ url: '/images/product-9.jpg', isMain: true }],
-  },
-  {
-    _id: 'dw-3',
-    slug: 'golden-tassel-fringe-trim',
-    title: 'Golden Tassel Trim',
-    size: '(6 cm)',
-    price: 450,
-    unit: 'Meter',
-    rating: 4.8,
-    reviewCount: 60,
-    image: '/images/provided-crystal-fringe.jpg',
-    images: [{ url: '/images/provided-crystal-fringe.jpg', isMain: true }],
-  },
-  {
-    _id: 'dw-4',
-    slug: 'multicolour-pom-pom-lace',
-    title: 'Pom Pom Trim',
-    size: '(3 cm)',
-    price: 290,
-    unit: 'Meter',
-    rating: 4.7,
-    reviewCount: 52,
-    image: '/images/product-4.jpg',
-    images: [{ url: '/images/product-4.jpg', isMain: true }],
-  },
-];
+import { api } from '../../api/client.js';
 
 function StarRow({ rating = 4.8, count = 80 }) {
   return (
@@ -169,7 +30,11 @@ function StarRow({ rating = 4.8, count = 80 }) {
 export default function AccountDashboardPage() {
   const { user } = useAuth();
   const { addItem } = useCart();
-  const { toggleWishlist, isWishlisted } = useWishlist();
+  const { toggleWishlist, isWishlisted, products: wishlistProducts, count: wishlistCount } = useWishlist();
+
+  const [savedAddresses, setSavedAddresses] = useState([]);
+  const [recentOrders, setRecentOrders] = useState([]);
+  const [loadingData, setLoadingData] = useState(true);
 
   const [notifs, setNotifs] = useState({
     orderUpdates: true,
@@ -178,7 +43,30 @@ export default function AccountDashboardPage() {
     wishlistAlerts: true,
   });
 
-  const firstName = (user?.name || 'Ananya Sharma').split(' ')[0];
+  const firstName = user?.name ? user.name.split(' ')[0] : 'there';
+
+  useEffect(() => {
+    let active = true;
+    setLoadingData(true);
+
+    Promise.allSettled([
+      api('/users/profile'),
+      api('/orders/my'),
+    ]).then(([profileRes, ordersRes]) => {
+      if (!active) return;
+      if (profileRes.status === 'fulfilled' && profileRes.value?.user?.addresses) {
+        setSavedAddresses(profileRes.value.user.addresses);
+      }
+      if (ordersRes.status === 'fulfilled' && Array.isArray(ordersRes.value?.orders)) {
+        setRecentOrders(ordersRes.value.orders);
+      }
+      setLoadingData(false);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const toggleNotif = (key) => {
     setNotifs((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -215,32 +103,32 @@ export default function AccountDashboardPage() {
 
           {/* Right 3 Stats Strip */}
           <div className="grid grid-cols-3 divide-x divide-[#EAD5D8] border-t border-[#EAD5D8] bg-[#FCECEF]/90 px-4 py-4 md:border-l md:border-t-0 md:px-6">
-            <div className="flex flex-col items-center px-4 text-center">
+            <Link to="/account/orders" className="flex flex-col items-center px-4 text-center hover:opacity-80 transition">
               <svg viewBox="0 0 24 24" className="h-5 w-5 text-[#7A1C24]" fill="none" stroke="currentColor" strokeWidth="1.8">
                 <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
                 <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
                 <line x1="12" y1="22.08" x2="12" y2="12" />
               </svg>
-              <span className="mt-1.5 font-serif text-xl font-bold text-[#7A1C24]">12</span>
+              <span className="mt-1.5 font-serif text-xl font-bold text-[#7A1C24]">{recentOrders.length}</span>
               <span className="text-[11px] text-neutral-600">Total Orders</span>
-            </div>
+            </Link>
 
-            <div className="flex flex-col items-center px-4 text-center">
+            <Link to="/wishlist" className="flex flex-col items-center px-4 text-center hover:opacity-80 transition">
               <svg viewBox="0 0 24 24" className="h-5 w-5 text-[#7A1C24]" fill="none" stroke="currentColor" strokeWidth="1.8">
                 <path d="M12 20s-7.5-4.35-9.5-8.5C1 7.5 3.5 4 7 4c2 0 3.5 1 5 3 1.5-2 3-3 5-3 3.5 0 6 3.5 4.5 7.5C19.5 15.65 12 20 12 20z" />
               </svg>
-              <span className="mt-1.5 font-serif text-xl font-bold text-[#7A1C24]">8</span>
+              <span className="mt-1.5 font-serif text-xl font-bold text-[#7A1C24]">{wishlistCount ?? wishlistProducts.length}</span>
               <span className="text-[11px] text-neutral-600">Wishlist Items</span>
-            </div>
+            </Link>
 
-            <div className="flex flex-col items-center px-4 text-center">
+            <Link to="/account/addresses" className="flex flex-col items-center px-4 text-center hover:opacity-80 transition">
               <svg viewBox="0 0 24 24" className="h-5 w-5 text-[#7A1C24]" fill="none" stroke="currentColor" strokeWidth="1.8">
                 <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
                 <circle cx="12" cy="10" r="3" />
               </svg>
-              <span className="mt-1.5 font-serif text-xl font-bold text-[#7A1C24]">3</span>
+              <span className="mt-1.5 font-serif text-xl font-bold text-[#7A1C24]">{savedAddresses.length}</span>
               <span className="text-[11px] text-neutral-600">Saved Addresses</span>
-            </div>
+            </Link>
           </div>
         </div>
       </div>
@@ -259,42 +147,76 @@ export default function AccountDashboardPage() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-          {RECENT_ORDERS.map((order) => (
-            <div
-              key={order.id}
-              className="flex gap-3 rounded-xl border border-[#ECE2D8] bg-white p-3 shadow-2xs"
-            >
-              <img
-                src={order.image}
-                alt={order.number}
-                className="h-28 w-20 shrink-0 rounded-lg object-cover"
-              />
-              <div className="flex min-w-0 flex-1 flex-col justify-between">
-                <div>
-                  <h4 className="truncate text-xs font-semibold text-neutral-900">{order.number}</h4>
-                  <p className="text-[10px] text-neutral-500">{order.date}</p>
-                  <span
-                    className={`mt-1.5 inline-block rounded px-2 py-0.5 text-[10px] font-semibold ${order.statusClass}`}
-                  >
-                    {order.status}
-                  </span>
+        {recentOrders.length > 0 ? (
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+            {recentOrders.slice(0, 4).map((order) => {
+              const statusColors = {
+                delivered: 'bg-[#E6F5EA] text-[#2F7D46]',
+                shipped: 'bg-[#E5F0FF] text-[#2B6CB0]',
+                processing: 'bg-[#FFF4DB] text-[#B7791F]',
+                cancelled: 'bg-red-50 text-red-700',
+              };
+              const statusClass = statusColors[order.status] || 'bg-neutral-100 text-neutral-700';
+              const orderDate = order.createdAt
+                ? new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+                : 'Recent';
+              const orderImage = order.items?.[0]?.image || '/images/product-2.jpg';
+
+              return (
+                <div
+                  key={order._id}
+                  className="flex gap-3 rounded-xl border border-[#ECE2D8] bg-white p-3 shadow-2xs"
+                >
+                  <img
+                    src={orderImage}
+                    alt={order.orderNumber}
+                    className="h-28 w-20 shrink-0 rounded-lg object-cover"
+                  />
+                  <div className="flex min-w-0 flex-1 flex-col justify-between">
+                    <div>
+                      <h4 className="truncate text-xs font-semibold text-neutral-900">{order.orderNumber}</h4>
+                      <p className="text-[10px] text-neutral-500">{orderDate}</p>
+                      <span
+                        className={`mt-1.5 inline-block rounded px-2 py-0.5 text-[10px] font-semibold capitalize ${statusClass}`}
+                      >
+                        {order.status}
+                      </span>
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-[#7A1C24]">
+                        ₹{(order.total || 0).toLocaleString('en-IN')}
+                      </p>
+                      <Link
+                        to={`/account/orders/${order._id}`}
+                        className="mt-1.5 inline-block w-full rounded-md bg-[#7A1C24] py-1.5 text-center text-[10px] font-semibold text-white transition hover:bg-[#61151C]"
+                      >
+                        View Details
+                      </Link>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-sm font-bold text-[#7A1C24]">
-                    ₹{order.total.toLocaleString('en-IN')}
-                  </p>
-                  <Link
-                    to="/account/orders"
-                    className="mt-1.5 inline-block w-full rounded-md bg-[#7A1C24] py-1.5 text-center text-[10px] font-semibold text-white transition hover:bg-[#61151C]"
-                  >
-                    View Details
-                  </Link>
-                </div>
-              </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="rounded-xl border border-dashed border-[#ECE2D8] bg-white p-8 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#FDF2F4] text-[#7A1C24]">
+              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor">
+                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+              </svg>
             </div>
-          ))}
-        </div>
+            <p className="mt-3 text-sm font-semibold text-neutral-800">No orders placed yet</p>
+            <p className="mt-1 text-xs text-neutral-500">
+              When you place an order, it will appear here with live tracking.
+            </p>
+            <Link
+              to="/category/all"
+              className="mt-4 inline-block rounded-lg bg-[#7A1C24] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#61151C]"
+            >
+              Explore Collections
+            </Link>
+          </div>
+        )}
       </div>
 
       {/* 3. Saved Addresses Section */}
@@ -311,50 +233,70 @@ export default function AccountDashboardPage() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {SAVED_ADDRESSES.map((addr) => (
-            <div
-              key={addr.id}
-              className="flex flex-col justify-between rounded-xl border border-[#ECE2D8] bg-white p-4 shadow-2xs"
-            >
-              <div>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    {addr.icon}
-                    <span className="text-xs font-semibold text-neutral-900">{addr.label}</span>
-                    {addr.isDefault && (
-                      <span className="rounded bg-[#FCECEF] px-2 py-0.5 text-[10px] font-semibold text-[#7A1C24]">
-                        Default
-                      </span>
-                    )}
-                  </div>
-                  <button type="button" className="text-neutral-400 hover:text-neutral-700" aria-label="More options">
-                    ⋮
-                  </button>
-                </div>
-
-                <div className="mt-3 space-y-0.5 text-[11px] leading-relaxed text-neutral-600">
-                  <p className="font-semibold text-neutral-900">{addr.name}</p>
-                  {addr.lines.map((line) => (
-                    <p key={line}>{line}</p>
-                  ))}
-                  <p className="pt-0.5 text-neutral-700">{addr.phone}</p>
-                </div>
-              </div>
-
-              <Link
-                to="/account/addresses"
-                className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#B06A70]/50 bg-white py-1.5 text-xs font-medium text-[#7A1C24] transition hover:bg-[#FCECEF]"
+        {savedAddresses.length > 0 ? (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {savedAddresses.slice(0, 3).map((addr) => (
+              <div
+                key={addr._id}
+                className="flex flex-col justify-between rounded-xl border border-[#ECE2D8] bg-white p-4 shadow-2xs"
               >
-                <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M12 20h9" />
-                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                </svg>
-                <span>Edit</span>
-              </Link>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <svg viewBox="0 0 24 24" className="h-4 w-4 text-[#7A1C24]" fill="none" stroke="currentColor" strokeWidth="1.8">
+                        <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                        <polyline points="9 22 9 12 15 12 15 22" />
+                      </svg>
+                      <span className="text-xs font-semibold text-neutral-900">{addr.label || 'Home'}</span>
+                      {addr.isDefault && (
+                        <span className="rounded bg-[#FCECEF] px-2 py-0.5 text-[10px] font-semibold text-[#7A1C24]">
+                          Default
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-3 space-y-0.5 text-[11px] leading-relaxed text-neutral-600">
+                    <p className="font-semibold text-neutral-900">{addr.fullName || user?.name || ''}</p>
+                    <p>{addr.line1}</p>
+                    {addr.line2 && <p>{addr.line2}</p>}
+                    <p>{addr.city}, {addr.state} {addr.pincode}</p>
+                    {addr.phone && <p className="pt-0.5 text-neutral-700">{addr.phone}</p>}
+                  </div>
+                </div>
+
+                <Link
+                  to="/account/addresses"
+                  className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#B06A70]/50 bg-white py-1.5 text-xs font-medium text-[#7A1C24] transition hover:bg-[#FCECEF]"
+                >
+                  <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                  </svg>
+                  <span>Edit Address</span>
+                </Link>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-xl border border-dashed border-[#ECE2D8] bg-white p-8 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#FDF2F4] text-[#7A1C24]">
+              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor">
+                <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5z" />
+              </svg>
             </div>
-          ))}
-        </div>
+            <p className="mt-3 text-sm font-semibold text-neutral-800">No saved addresses yet</p>
+            <p className="mt-1 text-xs text-neutral-500">
+              Add your delivery address for a faster and smoother checkout experience.
+            </p>
+            <Link
+              to="/account/addresses"
+              className="mt-4 inline-block rounded-lg bg-[#7A1C24] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#61151C]"
+            >
+              + Add Address
+            </Link>
+          </div>
+        )}
       </div>
 
       {/* 4. My Wishlist Section */}
@@ -371,64 +313,85 @@ export default function AccountDashboardPage() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {DASHBOARD_WISHLIST.map((item) => {
-            const wished = isWishlisted(item._id);
-            return (
-              <div
-                key={item._id}
-                className="group flex flex-col overflow-hidden rounded-xl border border-[#ECE2D8] bg-white p-2.5 shadow-2xs transition hover:shadow-md"
-              >
-                <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-[#F5EFE6]">
-                  <Link to={`/product/${item.slug}`}>
-                    <img
-                      src={item.image}
-                      alt={item.title}
-                      className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                    />
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => toggleWishlist(item)}
-                    aria-label="Toggle wishlist"
-                    className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/95 text-[#7A1C24] shadow-sm"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      className="h-3.5 w-3.5"
-                      fill={wished ? 'currentColor' : 'none'}
-                      stroke="currentColor"
-                      strokeWidth="1.8"
+        {wishlistProducts.length > 0 ? (
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            {wishlistProducts.slice(0, 4).map((item) => {
+              const wished = isWishlisted(item);
+              const itemImg = item.image || item.images?.[0]?.url || '/images/product-1.jpg';
+              return (
+                <div
+                  key={item._id}
+                  className="group flex flex-col overflow-hidden rounded-xl border border-[#ECE2D8] bg-white p-2.5 shadow-2xs transition hover:shadow-md"
+                >
+                  <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-[#F5EFE6]">
+                    <Link to={`/product/${item.slug}`}>
+                      <img
+                        src={itemImg}
+                        alt={item.title}
+                        className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => toggleWishlist(item)}
+                      aria-label="Toggle wishlist"
+                      className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/95 text-[#7A1C24] shadow-sm"
                     >
-                      <path d="M12 20s-7.5-4.35-9.5-8.5C1 7.5 3.5 4 7 4c2 0 3.5 1 5 3 1.5-2 3-3 5-3 3.5 0 6 3.5 4.5 7.5C19.5 15.65 12 20 12 20z" />
-                    </svg>
-                  </button>
-                </div>
-
-                <div className="mt-2.5 flex flex-1 flex-col">
-                  <Link
-                    to={`/product/${item.slug}`}
-                    className="line-clamp-1 text-xs font-semibold text-neutral-900 hover:text-[#7A1C24]"
-                  >
-                    {item.title}
-                  </Link>
-                  <span className="text-[11px] text-neutral-500">{item.size}</span>
-                  <div className="mt-1 text-xs font-bold text-[#7A1C24]">
-                    ₹{item.price} <span className="font-normal text-neutral-600">/ {item.unit}</span>
+                      <svg
+                        viewBox="0 0 24 24"
+                        className="h-3.5 w-3.5"
+                        fill={wished ? 'currentColor' : 'none'}
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                      >
+                        <path d="M12 20s-7.5-4.35-9.5-8.5C1 7.5 3.5 4 7 4c2 0 3.5 1 5 3 1.5-2 3-3 5-3 3.5 0 6 3.5 4.5 7.5C19.5 15.65 12 20 12 20z" />
+                      </svg>
+                    </button>
                   </div>
-                  <StarRow rating={item.rating} count={item.reviewCount} />
-                  <button
-                    type="button"
-                    onClick={() => addItem(item, 1)}
-                    className="mt-2.5 w-full rounded-md bg-[#7A1C24] py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#61151C]"
-                  >
-                    Add to Cart
-                  </button>
+
+                  <div className="mt-2.5 flex flex-1 flex-col">
+                    <Link
+                      to={`/product/${item.slug}`}
+                      className="line-clamp-1 text-xs font-semibold text-neutral-900 hover:text-[#7A1C24]"
+                    >
+                      {item.title}
+                    </Link>
+                    <span className="text-[11px] text-neutral-500">{item.size || 'Standard'}</span>
+                    <div className="mt-1 text-xs font-bold text-[#7A1C24]">
+                      ₹{item.price} <span className="font-normal text-neutral-600">/ {item.unit || 'Meter'}</span>
+                    </div>
+                    <StarRow rating={item.rating || 4.8} count={item.reviewCount || 45} />
+                    <button
+                      type="button"
+                      onClick={() => addItem(item, 1)}
+                      className="mt-2.5 w-full rounded-md bg-[#7A1C24] py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#61151C]"
+                    >
+                      Add to Cart
+                    </button>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="rounded-xl border border-dashed border-[#ECE2D8] bg-white p-8 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#FDF2F4] text-[#7A1C24]">
+              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor">
+                <path d="M12 20s-7.5-4.35-9.5-8.5C1 7.5 3.5 4 7 4c2 0 3.5 1 5 3 1.5-2 3-3 5-3 3.5 0 6 3.5 4.5 7.5C19.5 15.65 12 20 12 20z" />
+              </svg>
+            </div>
+            <p className="mt-3 text-sm font-semibold text-neutral-800">Your wishlist is empty</p>
+            <p className="mt-1 text-xs text-neutral-500">
+              Click the heart icon on any trim or latkan to save your favorites here.
+            </p>
+            <Link
+              to="/category/all"
+              className="mt-4 inline-block rounded-lg bg-[#7A1C24] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#61151C]"
+            >
+              Discover Trims
+            </Link>
+          </div>
+        )}
       </div>
 
       {/* 5. Bottom 2-Column Row: Account Settings + Notifications */}

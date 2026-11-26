@@ -18,7 +18,10 @@ describe('Product edits and concurrent stock changes', { skip: ctx.skipReason },
   const reset = (n, extra = {}) => P().updateOne({ _id: id }, { $set: { stock: n, trackStock: true, isActive: true, title: 'Test Gold Lace', price: 500, ...extra } });
   const put = (body, pid = id, token = fx.tokens.admin) => ctx.request('PUT', `/products/${pid}`, { token, body });
   const openForm = async (pid = id) => (await ctx.request('GET', `/products/manage/${pid}`, { token: fx.tokens.admin })).body.product;
-  const buy = (quantity) => ctx.placeOrder(fx.tokens.customer, [{ productId: id, quantity }]);
+  const buy = async (quantity) => {
+    const order = await ctx.createOrderFixture({ user: fx.customer, items: [{ productId: id, quantity }], reserveStock: true });
+    return { status: 201, crashed: false, body: { order } };
+  };
   const addStock = (quantity) => ctx.request('POST', `/products/${id}/stock/adjust`, { token: fx.tokens.admin, body: { operation: 'add', quantity, reason: 'Delivery' } });
   const cancel = (orderId) => ctx.request('PATCH', `/orders/${orderId}/status`, { token: fx.tokens.admin, body: { status: 'cancelled' } });
   const auditLines = () => ctx.apiStdout().split('\n').filter((l) => l.startsWith('[stock-audit] ')).map((l) => JSON.parse(l.slice('[stock-audit] '.length)));
@@ -112,7 +115,7 @@ describe('Product edits and concurrent stock changes', { skip: ctx.skipReason },
     for (let i = 0; i < 40 && auditLines().length === logsBefore; i += 1) await new Promise((r) => setTimeout(r, 25));
     const line = auditLines().at(-1);
     assert.deepEqual([line.operation, line.previousStock, line.newStock, line.actorId, line.productId, line.reason],
-      ['product_edit', 10, 15, String(fx.admin._id), id, 'Product edit form']);
+      ['product_edit', 10, 15, String(fx.admin._id), id, 'Stock updated in product edit']);
   });
 
   test('PES-07 stale expected stock: 409 with the current stock; nothing in the request is applied', async () => {

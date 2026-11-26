@@ -15,9 +15,8 @@ describe('Order cancellation without transaction support', { skip: ctx.skipReaso
   });
 
   test('OS-SA-01 cancellation returns 503 and changes nothing; other transitions still work', async () => {
-    const placed = await ctx.placeOrder(fx.tokens.customer, [{ productId: String(fx.lace._id), quantity: 3 }]);
-    expectStatus(assert, placed, 201);
-    const id = placed.body.order._id;
+    const placed = await ctx.createOrderFixture({ user: fx.customer, items: [{ productId: String(fx.lace._id), quantity: 3 }], reserveStock: true });
+    const id = placed._id;
     for (const res of [
       await ctx.request('PATCH', `/orders/${id}/status`, { token: fx.tokens.admin, body: { status: 'cancelled' } }),
       await ctx.request('PATCH', `/orders/my/${id}/cancel`, { token: fx.tokens.customer }),

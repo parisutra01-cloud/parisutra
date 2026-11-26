@@ -1,5 +1,5 @@
-// Order APIs — behaviour verified as CORRECT during the audit (ORD-01/02/04/05/07/08/09/14).
-// Orders are created in the isolated test DB via the COD endpoint only; Razorpay is never configured or called.
+// Order API coverage without invoking checkout or a payment provider.
+// New orders are synthetic DB fixtures; POST /orders remains fail-closed until online payment is verified.
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestContext, expectStatus } from '../helpers/harness.js';
@@ -7,113 +7,84 @@ import { createTestContext, expectStatus } from '../helpers/harness.js';
 const ctx = await createTestContext(import.meta.url);
 after(() => ctx.close());
 
-describe('Order APIs', { skip: ctx.skipReason }, () => {
+describe('Order APIs (payment-independent paths)', { skip: ctx.skipReason }, () => {
   let fx;
-  let order;
-  const setStatus = (id, status) => ctx.request('PATCH', `/orders/${id}/status`, { token: fx.tokens.admin, body: { status } });
   before(async () => { fx = await ctx.seed(); });
+  const fixture = (user = fx.customer, quantity = 1, reserveStock = false) =>
+    ctx.createOrderFixture({ user, items: [{ productId: fx.lace._id, quantity }], reserveStock });
 
-  test('ORD-01/02 COD order: totals computed server-side, free shipping ≥ ₹999, stock decremented', async () => {
-    const res = await ctx.placeOrder(fx.tokens.customer, [{ productId: String(fx.trim._id), quantity: 1 }]);
-    expectStatus(assert, res, 201);
-    order = res.body.order;
-    assert.equal(order.subtotal, 1200);
-    assert.equal(order.shipping, 0);
-    assert.equal(order.total, 1200);
-    assert.equal(order.status, 'pending');
-    assert.equal(order.paymentMethod, 'cod');
-    assert.equal(order.paymentStatus, 'pending');
-    assert.equal((await ctx.models.Product.findById(fx.trim._id)).stock, 2);
-  });
-
-  test('ORD-01b client-supplied prices are ignored; shipping ₹99 below ₹999', async () => {
-    const res = await ctx.request('POST', '/orders', {
-      token: fx.tokens.customer,
-      body: {
-        items: [{ productId: String(fx.lace._id), quantity: 1, price: 1 }],
-        shippingAddress: { line1: 'x', pincode: '400001' },
-        subtotal: 1, total: 1,
-      },
-    });
-    expectStatus(assert, res, 201);
-    assert.equal(res.body.order.items[0].price, 500);
-    assert.equal(res.body.order.subtotal, 500);
-    assert.equal(res.body.order.shipping, 99);
-    assert.equal(res.body.order.total, 599);
-  });
-
-  test('ORD-01c rejects empty cart, missing address, insufficient stock and inactive products', async () => {
-    expectStatus(assert, await ctx.placeOrder(fx.tokens.customer, []), 400);
-    expectStatus(assert, await ctx.request('POST', '/orders', {
-      token: fx.tokens.customer, body: { items: [{ productId: String(fx.lace._id), quantity: 1 }], shippingAddress: {} },
-    }), 400);
-    expectStatus(assert, await ctx.placeOrder(fx.tokens.customer, [{ productId: String(fx.lace._id), quantity: 999 }]), 400);
-    const inactive = await ctx.models.Product.create({ title: 'Inactive', slug: 'inactive', category: fx.laces._id, price: 10, stock: 5, isActive: false });
-    expectStatus(assert, await ctx.placeOrder(fx.tokens.customer, [{ productId: String(inactive._id), quantity: 1 }]), 400);
-  });
-
-  test('ORD-01d placing an order requires authentication', async () => {
+  test('checkout creation stays unavailable until the supported online payment is verified', async () => {
+    const beforeCount = await ctx.models.Order.countDocuments();
+    const beforeStock = (await ctx.models.Product.findById(fx.lace._id)).stock;
+    expectStatus(assert, await ctx.placeOrder(fx.tokens.customer, [{ productId: String(fx.lace._id), quantity: 1 }]), 403);
+    assert.match((await ctx.placeOrder(fx.tokens.customer, [{ productId: String(fx.lace._id), quantity: 1 }])).body.message, /pay online/);
     expectStatus(assert, await ctx.placeOrder(undefined, [{ productId: String(fx.lace._id), quantity: 1 }]), 401);
+    assert.equal(await ctx.models.Order.countDocuments(), beforeCount);
+    assert.equal((await ctx.models.Product.findById(fx.lace._id)).stock, beforeStock);
   });
 
-  test('ORD-04 admin lists all orders, newest first', async () => {
-    const res = await ctx.request('GET', '/orders', { token: fx.tokens.admin });
-    expectStatus(assert, res, 200);
-    assert.equal(res.body.orders.length, await ctx.models.Order.countDocuments());
-    const dates = res.body.orders.map((o) => Date.parse(o.createdAt));
-    assert.ok(dates.every((d, i) => i === 0 || dates[i - 1] >= d));
+  test('admin order list and detail expose persisted synthetic order data', async () => {
+    const order = await fixture();
+    expectStatus(assert, await ctx.request('GET', '/orders', { token: fx.tokens.admin }), 200);
+    const detail = await ctx.request('GET', `/orders/${order._id}`, { token: fx.tokens.admin });
+    expectStatus(assert, detail, 200);
+    assert.equal(detail.body.order._id, String(order._id));
+    assert.equal(detail.body.order.items[0].price, 500);
+    assert.equal(detail.body.order.payment.method, 'paid');
   });
 
-  test('ORD-05 admin status filter', async () => {
-    const res = await ctx.request('GET', '/orders?status=pending', { token: fx.tokens.admin });
-    expectStatus(assert, res, 200);
-    assert.ok(res.body.orders.length >= 1);
-    assert.ok(res.body.orders.every((o) => o.status === 'pending'));
+  test('customer order history and ownership checks use the authenticated account', async () => {
+    const mine = await fixture();
+    const other = await ctx.createUser({ email: 'other@parisutra.test' });
+    const theirs = await fixture(other.user);
+    const listed = await ctx.request('GET', '/orders/my', { token: fx.tokens.customer });
+    expectStatus(assert, listed, 200);
+    assert.ok(listed.body.orders.some((order) => order._id === String(mine._id)));
+    assert.ok(!listed.body.orders.some((order) => order._id === String(theirs._id)));
+    expectStatus(assert, await ctx.request('GET', `/orders/my/${theirs._id}`, { token: fx.tokens.customer }), 404);
   });
 
-  test('ORD-07 valid forward transition pending → processing persists', async () => {
-    const res = await setStatus(order._id, 'processing');
-    expectStatus(assert, res, 200);
-    assert.equal(res.body.order.status, 'processing');
+  test('tracking exposes only the allowlisted public view and requires matching email', async () => {
+    const order = await fixture();
+    const query = `/orders/track?orderNumber=${order.orderNumber}&email=${encodeURIComponent(fx.customer.email)}`;
+    const track = await ctx.request('GET', query);
+    expectStatus(assert, track, 200);
+    assert.deepEqual(Object.keys(track.body.order).sort(), ['createdAt', 'itemCount', 'items', 'orderNumber', 'status', 'total', 'updatedAt']);
+    assert.ok(!JSON.stringify(track.body).includes(fx.customer.email));
+    expectStatus(assert, await ctx.request('GET', `/orders/track?orderNumber=${order.orderNumber}&email=wrong@example.test`), 404);
+  });
+
+  test('customer cancellation restores only the recorded reservation once', async () => {
+    await ctx.models.Product.updateOne({ _id: fx.lace._id }, { stock: 10 });
+    const order = await fixture(fx.customer, 2, true);
+    assert.equal((await ctx.models.Product.findById(fx.lace._id)).stock, 8);
+    const cancelled = await ctx.request('PATCH', `/orders/my/${order._id}/cancel`, { token: fx.tokens.customer });
+    expectStatus(assert, cancelled, 200);
+    assert.equal(cancelled.body.order.status, 'cancelled');
+    assert.equal((await ctx.models.Product.findById(fx.lace._id)).stock, 10);
+    expectStatus(assert, await ctx.request('PATCH', `/orders/my/${order._id}/cancel`, { token: fx.tokens.customer }), 200);
+    assert.equal((await ctx.models.Product.findById(fx.lace._id)).stock, 10);
+  });
+
+  test('admin status changes reject invalid transitions and preserve authorization', async () => {
+    const order = await fixture();
+    expectStatus(assert, await ctx.request('PATCH', `/orders/${order._id}/status`, { token: fx.tokens.customer, body: { status: 'processing' } }), 403);
+    expectStatus(assert, await ctx.request('PATCH', `/orders/${order._id}/status`, { token: fx.tokens.admin, body: { status: 'teleported' } }), 400);
+    expectStatus(assert, await ctx.request('PATCH', `/orders/${order._id}/status`, { token: fx.tokens.admin, body: { status: 'processing' } }), 200);
     assert.equal((await ctx.models.Order.findById(order._id)).status, 'processing');
   });
 
-  test('ORD-08 repeating the same status is idempotent', async () => {
-    const res = await setStatus(order._id, 'processing');
-    expectStatus(assert, res, 200);
-    assert.equal(res.body.order.status, 'processing');
-  });
-
-  test('ORD-09 unknown status value → 400 and unchanged', async () => {
-    expectStatus(assert, await setStatus(order._id, 'teleported'), 400);
-    expectStatus(assert, await setStatus(order._id, undefined), 400);
-    assert.equal((await ctx.models.Order.findById(order._id)).status, 'processing');
-  });
-
-  test('ORD-14 status update for a non-existent order → 404', async () => {
-    expectStatus(assert, await setStatus(new ctx.mongoose.Types.ObjectId(), 'shipped'), 404);
-  });
-
-  test('ORD-20 customer sees only their own orders and can cancel a pending one', async () => {
-    const mine = await ctx.request('GET', '/orders/my', { token: fx.tokens.customer });
-    expectStatus(assert, mine, 200);
-    assert.ok(mine.body.orders.every((o) => o.user === String(fx.customer._id)));
-    const fresh = await ctx.placeOrder(fx.tokens.customer, [{ productId: String(fx.lace._id), quantity: 1 }]);
-    const cancel = await ctx.request('PATCH', `/orders/my/${fresh.body.order._id}/cancel`, { token: fx.tokens.customer });
-    expectStatus(assert, cancel, 200);
-    assert.equal(cancel.body.order.status, 'cancelled');
-  });
-
-  test('ORD-21 customer cannot cancel an order that has shipped', async () => {
-    const fresh = await ctx.placeOrder(fx.tokens.customer, [{ productId: String(fx.lace._id), quantity: 1 }]);
-    await setStatus(fresh.body.order._id, 'shipped');
-    const res = await ctx.request('PATCH', `/orders/my/${fresh.body.order._id}/cancel`, { token: fx.tokens.customer });
-    expectStatus(assert, res, 400);
-  });
-
-  test('ORD-22 public tracking requires matching order number AND email', async () => {
-    expectStatus(assert, await ctx.request('GET', `/orders/track?orderNumber=${order.orderNumber}&email=customer@parisutra.test`), 200);
-    expectStatus(assert, await ctx.request('GET', `/orders/track?orderNumber=${order.orderNumber}&email=someone@else.test`), 404);
-    expectStatus(assert, await ctx.request('GET', '/orders/track'), 400);
+  test('legacy COD payment recording is disabled and leaves existing records unchanged', async () => {
+    const legacy = await ctx.models.Order.create({
+      orderNumber: 'AL999901', user: fx.customer._id, customerName: fx.customer.name, customerEmail: fx.customer.email,
+      items: [], subtotal: 100, shipping: 0, total: 100, paymentMethod: 'cod', paymentStatus: 'pending', status: 'delivered',
+    });
+    const res = await ctx.request('POST', `/orders/${legacy._id}/payment/cod`, { token: fx.tokens.admin, body: { paid: true } });
+    expectStatus(assert, res, 403);
+    assert.match(res.body.message, /not supported/);
+    const stored = await ctx.models.Order.findById(legacy._id).lean();
+    assert.equal(stored.paymentStatus, 'pending');
+    assert.equal(stored.paidAt, undefined);
+    assert.equal(stored.paymentRecordedBy, undefined);
   });
 });

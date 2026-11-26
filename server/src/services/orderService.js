@@ -1,6 +1,15 @@
+import mongoose from 'mongoose';
 import { Order } from '../models/Order.js';
 import { Product } from '../models/Product.js';
+import { PendingStockHold } from '../models/PendingStockHold.js';
+import { StockMovement } from '../models/StockMovement.js';
 import { allocateOrderNumber, isDuplicateOrderNumberError, resyncOrderCounter } from './orderNumber.js';
+import { isTransactionUnsupported } from './orderStatus.js';
+import {
+  SYSTEM_REASONS, StockLedgerError, buildMovement, finishNonTransactionLedger, insertMovement, ledgerHooks,
+  markedStockChange, movementKey, recoverOpenLedgers, runWithOptionalTransaction,
+} from './stockLedger.js';
+import { recordCouponRedemption, resolveCouponDiscount } from './couponService.js';
 
 /** Next order number from the atomic counter (see services/orderNumber.js). */
 export function nextOrderNumber() {
@@ -36,17 +45,32 @@ export async function buildOrderFromItems(items) {
 
   const shipping = subtotal >= 999 ? 0 : 99;
   const total = subtotal + shipping;
-  return { lineItems, subtotal, shipping, total };
+  return { lineItems, subtotal, shipping, discount: 0, total, coupon: null };
 }
 
-export async function deductStock(lineItems) {
-  for (const line of lineItems) {
-    const product = await Product.findById(line.product);
-    if (product?.trackStock) {
-      product.stock -= line.quantity;
-      await product.save();
-    }
+/**
+ * Attach an optional coupon to a built cart. Shipping stays based on pre-discount subtotal.
+ * `lockedCoupon` honors a prepare-time snapshot after payment if live re-check fails.
+ */
+export async function withCoupon(built, { couponCode, userId, lockedCoupon } = {}) {
+  if (!couponCode && !lockedCoupon?.code) {
+    return { ...built, discount: built.discount || 0, coupon: null };
   }
+  const applied = await resolveCouponDiscount({
+    code: couponCode || lockedCoupon?.code,
+    subtotal: built.subtotal,
+    shipping: built.shipping,
+    userId,
+    // After payment, honor the prepare-time snapshot so the charged amount still matches.
+    locked: lockedCoupon?.code && lockedCoupon.discount != null ? lockedCoupon : null,
+  });
+  return {
+    ...built,
+    discount: applied.discount,
+    total: applied.total,
+    coupon: applied.coupon,
+    couponDoc: applied.couponDoc || null,
+  };
 }
 
 export async function createOrder({
@@ -60,23 +84,30 @@ export async function createOrder({
   paymentStatus = 'pending',
   razorpayOrderId,
   razorpayPaymentId,
+  couponCode,
+  lockedCoupon,
 }) {
   if (!items?.length) throw new Error('Cart is empty');
   if (!shippingAddress?.line1 || !shippingAddress?.pincode) {
     throw new Error('Complete shipping address is required');
   }
 
-  const { lineItems, subtotal, shipping, total } = await buildOrderFromItems(items);
-
-  const order = await insertOrder({
+  const built = await withCoupon(await buildOrderFromItems(items), {
+    couponCode,
+    userId,
+    lockedCoupon,
+  });
+  const order = await placeReservedOrder(built.lineItems, {
     user: userId,
     customerName,
     customerEmail,
     customerPhone,
-    items: lineItems,
-    subtotal,
-    shipping,
-    total,
+    items: built.lineItems,
+    subtotal: built.subtotal,
+    shipping: built.shipping,
+    discount: built.discount || 0,
+    coupon: built.coupon || undefined,
+    total: built.total,
     paymentMethod: paymentMethod || 'cod',
     paymentStatus,
     status: 'pending',
@@ -85,16 +116,28 @@ export async function createOrder({
     razorpayPaymentId,
   });
 
-  // Unchanged for the Razorpay verification path (Phase 5H): see createCodOrder for atomic reservation.
-  await deductStock(lineItems);
+  if (built.coupon?.code && built.couponDoc?._id) {
+    await recordCouponRedemption({
+      couponId: built.couponDoc._id,
+      code: built.coupon.code,
+      userId,
+      orderId: order._id,
+      discount: built.discount,
+    });
+  }
+
   return order;
 }
 
 /** Inserts an order with a fresh number from the atomic counter (Phase 5B). */
-async function insertOrder(fields) {
+async function insertOrder(fields, { session } = {}) {
   for (let attempt = 1; ; attempt += 1) {
     const orderNumber = await nextOrderNumber();
     try {
+      if (session) {
+        const [doc] = await Order.create([{ ...fields, orderNumber }], { session });
+        return doc;
+      }
       return await Order.create({ ...fields, orderNumber });
     } catch (err) {
       // Only possible if the counter fell behind existing data (e.g. orders imported after it was
@@ -115,33 +158,167 @@ async function insertOrder(fields) {
  * Returns { reserved: true } when stock was taken, { reserved: false } for untracked products.
  * Failures throw a plain Error (a business-rule message, returned as 400 by routes/orders.js).
  */
-export async function reserveLine(productId, quantity) {
-  const taken = await Product.updateOne(
-    { _id: productId, isActive: { $ne: false }, trackStock: { $ne: false }, stock: { $gte: quantity } },
-    { $inc: { stock: -quantity } }
-  );
-  if (taken.modifiedCount === 1) return { reserved: true };
+export async function reserveLine(productId, quantity, { session, ledger } = {}) {
+  if (!session && ledger) {
+    const previous = await Product.findOneAndUpdate(
+      {
+        _id: productId,
+        isActive: { $ne: false },
+        trackStock: { $ne: false },
+        stock: { $gte: quantity },
+        pendingStockLedger: { $exists: false },
+      },
+      markedStockChange({
+        delta: -quantity,
+        movement: {
+          reason: ledger.reason,
+          actorId: ledger.actorId,
+          source: 'reserve',
+          idempotencyKey: ledger.idempotencyKey,
+        },
+        rollback: { set: { stock: { $ifNull: ['$stock', 0] } } },
+      }),
+      { new: false, projection: 'stock title isActive trackStock' },
+    );
+    if (previous) {
+      const previousStock = typeof previous.stock === 'number' ? previous.stock : 0;
+      return { reserved: true, previousStock, newStock: previousStock - quantity };
+    }
+  } else {
+    const options = { new: false, projection: 'stock title isActive trackStock' };
+    if (session) options.session = session;
+    const previous = await Product.findOneAndUpdate(
+      { _id: productId, isActive: { $ne: false }, trackStock: { $ne: false }, stock: { $gte: quantity } },
+      { $inc: { stock: -quantity } },
+      options,
+    );
+    if (previous) {
+      const previousStock = typeof previous.stock === 'number' ? previous.stock : 0;
+      return { reserved: true, previousStock, newStock: previousStock - quantity };
+    }
+  }
 
-  const product = await Product.findById(productId).select('title isActive trackStock');
+  const productQuery = Product.findById(productId).select('title isActive trackStock');
+  const product = session ? await productQuery.session(session) : await productQuery;
   if (!product || product.isActive === false) throw new Error(`Product unavailable: ${productId}`);
   if (product.trackStock === false) return { reserved: false };
   throw new Error(`Insufficient stock for ${product.title}`);
 }
 
+async function recordReserveMovement(line, { scopeId, index, actorId, session }) {
+  await insertMovement(buildMovement({
+    product: line.productId,
+    delta: -line.quantity,
+    previousStock: line.previousStock,
+    newStock: line.newStock,
+    reason: SYSTEM_REASONS.reserve,
+    actorId,
+    source: 'reserve',
+    idempotencyKey: movementKey('reserve', [scopeId, line.productId, index]),
+  }), session);
+}
+
 /**
- * Puts back every reservation this checkout made, each exactly once, with atomic $inc (never an
- * absolute value, so concurrent stock changes are preserved). A failed restore is logged with the
- * details needed to fix it by hand and does not stop the remaining restores.
+ * Puts reserved units back once and writes the release movement only after the stock
+ * update succeeds. A movement that already exists for this hold and product is not
+ * applied again. A failed movement write reverses the stock update when it is not
+ * inside a transaction, and does not mark the line released.
  */
-export async function releaseReservations(reservations) {
-  const failures = [];
-  for (const r of [...reservations].reverse()) {
-    if (r.released) continue;
-    r.released = true;
+async function defaultRestore(line, scopeId) {
+  const key = movementKey('release', [scopeId || 'unscoped', line.productId]);
+  await recoverOpenLedgers();
+  if (await StockMovement.exists({ idempotencyKey: key })) return;
+
+  await runWithOptionalTransaction(async (session) => {
+    if (!session) {
+      const updated = await Product.findOneAndUpdate(
+        { _id: line.productId, pendingStockLedger: { $exists: false } },
+        markedStockChange({
+          delta: line.quantity,
+          movement: {
+            reason: SYSTEM_REASONS.release,
+            actorId: null,
+            source: 'release',
+            idempotencyKey: key,
+          },
+          rollback: { set: { stock: { $ifNull: ['$stock', 0] } } },
+        }),
+        { new: true, projection: 'stock' },
+      ).lean();
+      if (!updated) {
+        const pending = await Product.exists({ _id: line.productId, 'pendingStockLedger.idempotencyKey': { $exists: true } });
+        if (pending) {
+          throw new StockLedgerError('Stock release is waiting for the previous stock record to finish.');
+        }
+        return;
+      }
+      const movement = buildMovement({
+        product: line.productId,
+        delta: line.quantity,
+        previousStock: updated.stock - line.quantity,
+        newStock: updated.stock,
+        reason: SYSTEM_REASONS.release,
+        actorId: null,
+        source: 'release',
+        idempotencyKey: key,
+      });
+      const rollback = { set: { stock: movement.previousStock } };
+      await finishNonTransactionLedger({
+        movement,
+        rollback,
+        ...ledgerHooks(line.productId, key, rollback),
+      });
+      return;
+    }
+
+    const previous = await Product.findOneAndUpdate(
+      { _id: line.productId },
+      { $inc: { stock: line.quantity } },
+      { session, new: false },
+    );
+    if (!previous) return;
+    const previousStock = typeof previous.stock === 'number' ? previous.stock : 0;
+    const newStock = previousStock + line.quantity;
     try {
-      await Product.updateOne({ _id: r.productId }, { $inc: { stock: r.quantity } });
+      await insertMovement(buildMovement({
+        product: line.productId,
+        delta: line.quantity,
+        previousStock,
+        newStock,
+        reason: SYSTEM_REASONS.release,
+        actorId: null,
+        source: 'release',
+        idempotencyKey: key,
+      }), session);
+    } catch {
+      throw new StockLedgerError('Nothing was saved because the movement record could not be written.');
+    }
+  }, {
+    isTransactionUnsupported,
+    startSession: () => mongoose.startSession(),
+  });
+}
+
+/**
+ * Puts back every held reservation exactly once. `released` is set only after the stock
+ * update succeeds, so a failed restore stays retryable and a later pass does not
+ * double-restore lines that already succeeded (CI-4).
+ *
+ * @param {Array<{ productId: unknown, quantity: number, released?: boolean, held?: boolean }>} reservations
+ * @param {(line: { productId: unknown, quantity: number }) => Promise<void>} [restore]
+ */
+export async function releaseReservationLines(reservations, restore, context = {}) {
+  const failures = [];
+  const putBack = restore || (async (line) => {
+    await defaultRestore(line, context.scopeId);
+  });
+  for (const line of [...reservations].reverse()) {
+    if (line.released || line.held === false) continue;
+    try {
+      await putBack(line);
+      line.released = true;
     } catch (err) {
-      failures.push({ productId: String(r.productId), quantity: r.quantity, error: err?.message });
+      failures.push({ productId: String(line.productId), quantity: line.quantity, error: err?.message });
     }
   }
   if (failures.length) {
@@ -150,14 +327,173 @@ export async function releaseReservations(reservations) {
   return failures;
 }
 
+export async function releaseReservations(reservations, context) {
+  return releaseReservationLines(reservations, undefined, context);
+}
+
+/** Lines cancellation can restore: stock actually held and not yet put back. */
+export function reservationLines(reservations) {
+  return reservations
+    .filter((line) => line.held !== false && !line.released)
+    .map((line) => ({ product: line.productId, quantity: line.quantity }));
+}
+
+function reservationPayload(reservations, holdId) {
+  return {
+    reservedAt: new Date(),
+    ...(holdId ? { holdId } : {}),
+    lines: reservationLines(reservations),
+  };
+}
+
+/** Finish holds left open by a crash. Linked orders are not restored again. */
+export async function recoverOpenHolds() {
+  await recoverOpenLedgers();
+  const holds = await PendingStockHold.find({ completedAt: null });
+  for (const hold of holds) {
+    const linked = hold.orderId
+      ? await Order.findById(hold.orderId).select('_id')
+      : await Order.findOne({ 'stockReservation.holdId': hold._id }).select('_id');
+    if (linked) {
+      hold.orderId = linked._id;
+      hold.completedAt = new Date();
+      await hold.save();
+      continue;
+    }
+    const failures = await releaseReservations(hold.lines, { scopeId: hold._id });
+    hold.markModified('lines');
+    if (!failures.length) hold.completedAt = new Date();
+    await hold.save();
+  }
+}
+
+async function reserveLines(lineItems, hooks, session) {
+  const reservations = [];
+  await hooks.beforeReserve?.();
+  for (const line of lineItems) {
+    const taken = await reserveLine(line.product, line.quantity, session ? { session } : {});
+    if (taken.reserved) {
+      reservations.push({
+        productId: line.product,
+        quantity: line.quantity,
+        held: true,
+        released: false,
+        previousStock: taken.previousStock,
+        newStock: taken.newStock,
+      });
+    }
+    await hooks.afterReserveLine?.(line);
+  }
+  return reservations;
+}
+
+async function placeReservedOrder(lineItems, orderFields, hooks = {}) {
+  const session = await mongoose.startSession();
+  try {
+    let orderId;
+    await session.withTransaction(async () => {
+      const reservations = await reserveLines(lineItems, hooks, session);
+      await hooks.beforeInsert?.();
+      const created = await insertOrder({
+        ...orderFields,
+        stockReservation: reservationPayload(reservations),
+      }, { session });
+      for (let index = 0; index < reservations.length; index += 1) {
+        await recordReserveMovement(reservations[index], {
+          scopeId: created._id,
+          index,
+          actorId: orderFields.user,
+          session,
+        });
+      }
+      orderId = created._id;
+    });
+    return Order.findById(orderId);
+  } catch (err) {
+    if (!isTransactionUnsupported(err)) throw err;
+    return placeReservedOrderCompensating(lineItems, orderFields, hooks);
+  } finally {
+    await session.endSession();
+  }
+}
+
+async function placeReservedOrderCompensating(lineItems, orderFields, hooks) {
+  await recoverOpenHolds();
+  const hold = await PendingStockHold.create({ lines: [] });
+  try {
+    await hooks.beforeReserve?.();
+    for (const line of lineItems) {
+      const index = hold.lines.length;
+      const key = movementKey('reserve', [hold._id, line.product, index]);
+      const taken = await reserveLine(line.product, line.quantity, {
+        ledger: {
+          idempotencyKey: key,
+          actorId: orderFields.user,
+          reason: SYSTEM_REASONS.reserve,
+        },
+      });
+      if (taken.reserved) {
+        const held = {
+          productId: line.product,
+          quantity: line.quantity,
+          held: true,
+          released: false,
+          previousStock: taken.previousStock,
+          newStock: taken.newStock,
+        };
+        hold.lines.push({ productId: held.productId, quantity: held.quantity, held: true, released: false });
+        await hold.save();
+        const movement = buildMovement({
+          product: held.productId,
+          delta: -held.quantity,
+          previousStock: held.previousStock,
+          newStock: held.newStock,
+          reason: SYSTEM_REASONS.reserve,
+          actorId: orderFields.user,
+          source: 'reserve',
+          idempotencyKey: key,
+        });
+        const rollback = { set: { stock: held.previousStock } };
+        try {
+          await finishNonTransactionLedger({
+            movement,
+            rollback,
+            ...ledgerHooks(held.productId, key, rollback),
+          });
+        } catch (err) {
+          hold.lines.pop();
+          await hold.save();
+          throw err;
+        }
+      }
+      await hooks.afterReserveLine?.(line);
+    }
+    await hooks.beforeInsert?.();
+    const order = await insertOrder({
+      ...orderFields,
+      stockReservation: reservationPayload(hold.lines, hold._id),
+    });
+    hold.orderId = order._id;
+    hold.completedAt = new Date();
+    await hold.save();
+    return order;
+  } catch (err) {
+    const failures = await releaseReservations(hold.lines, { scopeId: hold._id });
+    hold.markModified('lines');
+    if (!failures.length) hold.completedAt = new Date();
+    await hold.save();
+    throw err;
+  }
+}
+
 /**
  * COD checkout with atomic stock reservation (Phase 5C).
  *
  * `items` are the validated, merged lines from parseCartItems (one line per product).
- * Order: price/snapshot read → reserve every line (conditional $inc) → insert the order.
- * Any failure after the first reservation releases this checkout's reservations, so no order is
- * created and no stock stays deducted. This is compensation, not a transaction: if the process dies
- * between a reservation and its release, that stock stays deducted (logged nowhere; see report).
+ * Order: price/snapshot read → reserve every tracked line (conditional $inc) → insert the order
+ * with stockReservation, inside one transaction when the database supports it.
+ * If it does not, a PendingStockHold is written first so a crash can be recovered without
+ * restoring a line twice. This function is not exposed on the customer checkout route.
  *
  * `hooks` exist only for tests (deterministic interleaving); routes never pass them.
  */
@@ -169,39 +505,19 @@ export async function createCodOrder({
     throw new Error('Complete shipping address is required');
   }
 
-  // Prices and snapshots come from the database; this also gives an early, friendly stock error.
   const { lineItems, subtotal, shipping, total } = await buildOrderFromItems(items);
-
-  const reservations = [];
-  try {
-    await hooks.beforeReserve?.();
-    for (const line of lineItems) {
-      const { reserved } = await reserveLine(line.product, line.quantity);
-      if (reserved) reservations.push({ productId: line.product, quantity: line.quantity, released: false });
-      await hooks.afterReserveLine?.(line);
-    }
-    await hooks.beforeInsert?.();
-    return await insertOrder({
-      user: userId,
-      customerName,
-      customerEmail,
-      customerPhone,
-      items: lineItems,
-      subtotal,
-      shipping,
-      total,
-      paymentMethod: 'cod',
-      paymentStatus: 'pending',
-      status: 'pending',
-      shippingAddress,
-      // Exactly what this checkout deducted (untracked products are not listed), for 5D restoration.
-      stockReservation: {
-        reservedAt: new Date(),
-        lines: reservations.map((r) => ({ product: r.productId, quantity: r.quantity })),
-      },
-    });
-  } catch (err) {
-    await releaseReservations(reservations);
-    throw err;
-  }
+  return placeReservedOrder(lineItems, {
+    user: userId,
+    customerName,
+    customerEmail,
+    customerPhone,
+    items: lineItems,
+    subtotal,
+    shipping,
+    total,
+    paymentMethod: 'cod',
+    paymentStatus: 'pending',
+    status: 'pending',
+    shippingAddress,
+  }, hooks);
 }

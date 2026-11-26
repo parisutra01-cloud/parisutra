@@ -6,10 +6,16 @@ import { authRequired, adminRequired } from '../middleware/auth.js';
 import { slugify } from '../utils/slugify.js';
 import { escapeRegex } from '../utils/escapeRegex.js';
 import { parseProductInput, crossFieldErrors, validationBody } from '../utils/productInput.js';
-import { StockInputError, parseStockAdjustment, parseStockSet, parseExpectedStock } from '../utils/stockInput.js';
+import { StockInputError, parseStockAdjustment, parseStockSet, parseExpectedStock, parseOptionalStockReason } from '../utils/stockInput.js';
 import {
   StockAdjustmentError, adjustStock, setStock, expectedStockFilter, stockValue, logStockChange,
 } from '../services/stockAdjustment.js';
+import { isTransactionUnsupported } from '../services/orderStatus.js';
+import {
+  SYSTEM_REASONS, StockLedgerError, buildMovement, finishNonTransactionLedger, insertMovement, ledgerHooks,
+  movementKey, movementListFilter, productEditRollback, recoverOpenLedgers, runWithOptionalTransaction, toMovementItem,
+} from '../services/stockLedger.js';
+import { StockMovement } from '../models/StockMovement.js';
 import {
   LOW_STOCK_EXPR, OUT_OF_STOCK_EXPR, INVENTORY_STOCK_FILTERS, INVENTORY_PROJECTION, toInventoryItem, inventoryStats,
 } from '../services/inventory.js';
@@ -221,6 +227,31 @@ router.get('/inventory', authRequired, adminRequired, async (req, res) => {
   res.json({ products: products.map(toInventoryItem), pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) }, stats });
 });
 
+/**
+ * Stock movement history (QA-17). Admin only. Filters: product (id), source.
+ * Same pagination shape as the inventory list.
+ */
+router.get('/inventory/movements', authRequired, adminRequired, async (req, res) => {
+  const page = clampInt(req.query.page, 1, 1, 100000);
+  const limit = clampInt(req.query.limit, 20, 1, 100);
+  const built = movementListFilter(req.query);
+  if (built.error) return badRequest(res, built.error);
+  const [rows, total] = await Promise.all([
+    StockMovement.find(built.filter)
+      .sort({ timestamp: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .populate('product', 'title sku')
+      .populate('actorId', 'name')
+      .lean(),
+    StockMovement.countDocuments(built.filter),
+  ]);
+  res.json({
+    movements: rows.map(toMovementItem),
+    pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) },
+  });
+});
+
 /** Admin product detail (any status, includes costPrice). */
 router.get('/manage/:id', authRequired, adminRequired, async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return badRequest(res, 'Invalid id');
@@ -351,8 +382,82 @@ router.put('/:id', authRequired, adminRequired, async (req, res, next) => {
   const update = toUpdate(data);
   const filter = { _id: existing._id, ...(stockGuard ? expectedStockFilter(stockGuard.expectedStock) : {}) };
   try {
-    const product = await Product.findOneAndUpdate(filter, update, { new: true, runValidators: true })
-      .populate('category', 'name slug');
+    let product;
+    let reason = null;
+    if (!stockGuard) {
+      product = await Product.findOneAndUpdate(filter, update, { new: true, runValidators: true })
+        .populate('category', 'name slug');
+    } else {
+      reason = parseOptionalStockReason(req.body?.stockReason) || SYSTEM_REASONS.product_edit;
+      const rollback = productEditRollback(existing.toObject(), update);
+      const key = movementKey('product_edit', [existing._id, new mongoose.Types.ObjectId()]);
+      await recoverOpenLedgers();
+      product = await runWithOptionalTransaction(async (session) => {
+        const options = { new: true, runValidators: true };
+        if (session) options.session = session;
+        if (!session) {
+          if (data.stock === stockGuard.expectedStock) {
+            return Product.findOneAndUpdate(filter, update, options).populate('category', 'name slug');
+          }
+          const movement = buildMovement({
+            product: existing._id,
+            delta: data.stock - stockGuard.expectedStock,
+            previousStock: stockGuard.expectedStock,
+            newStock: data.stock,
+            reason,
+            actorId: req.userId,
+            source: 'product_edit',
+            idempotencyKey: key,
+          });
+          const marked = {
+            $set: {
+              ...(update.$set || {}),
+              pendingStockLedger: {
+                idempotencyKey: key,
+                phase: 'open',
+                movement: { ...movement, product: undefined },
+                rollback,
+              },
+            },
+          };
+          if (update.$unset && Object.keys(update.$unset).length) marked.$unset = update.$unset;
+          const updated = await Product.findOneAndUpdate(
+            { ...filter, pendingStockLedger: { $exists: false } },
+            marked,
+            options,
+          ).populate('category', 'name slug');
+          if (!updated) return null;
+          await finishNonTransactionLedger({
+            movement,
+            rollback,
+            failureMessage: 'Nothing was saved because the movement record could not be written.',
+            ...ledgerHooks(updated._id, key, rollback),
+          });
+          return updated;
+        }
+        const updated = await Product.findOneAndUpdate(filter, update, options).populate('category', 'name slug');
+        if (!updated || updated.stock === stockGuard.expectedStock) return updated;
+        const doc = buildMovement({
+          product: updated._id,
+          delta: updated.stock - stockGuard.expectedStock,
+          previousStock: stockGuard.expectedStock,
+          newStock: updated.stock,
+          reason,
+          actorId: req.userId,
+          source: 'product_edit',
+          idempotencyKey: key,
+        });
+        try {
+          await insertMovement(doc, session);
+        } catch {
+          throw new StockLedgerError('Nothing was saved because the movement record could not be written.');
+        }
+        return updated;
+      }, {
+        isTransactionUnsupported,
+        startSession: () => mongoose.startSession(),
+      });
+    }
     if (!product) {
       const current = await Product.findById(existing._id).select('stock').lean();
       if (!current) return res.status(404).json({ message: 'Product not found' });
@@ -360,14 +465,18 @@ router.put('/:id', authRequired, adminRequired, async (req, res, next) => {
       const message = `Stock changed while this form was open (now ${currentStock}). Nothing was saved. Review the current quantity, then save again.`;
       return res.status(409).json({ message, code: 'STOCK_CONFLICT', currentStock, errors: { stock: message } });
     }
-    if (stockGuard) {
+    if (stockGuard && product.stock !== stockGuard.expectedStock) {
       logStockChange({
         actorId: String(req.userId), productId: String(product._id), operation: 'product_edit', quantity: product.stock,
-        previousStock: stockGuard.expectedStock, newStock: product.stock, reason: 'Product edit form',
+        previousStock: stockGuard.expectedStock, newStock: product.stock, reason,
       });
     }
     res.json({ product });
   } catch (err) {
+    if (err instanceof StockInputError) {
+      return res.status(400).json({ message: err.message, ...(err.errors ? { errors: err.errors } : {}) });
+    }
+    if (err instanceof StockLedgerError) return res.status(503).json({ message: err.message });
     if (err?.code === 11000) return conflict(res, 'slug', 'Slug already exists');
     next(err);
   }

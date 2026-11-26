@@ -1,6 +1,3 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -14,6 +11,20 @@ export const isFirebaseConfigured = Boolean(
   firebaseConfig.apiKey && firebaseConfig.authDomain && firebaseConfig.projectId && firebaseConfig.appId
 );
 
-export const firebaseApp = isFirebaseConfigured ? initializeApp(firebaseConfig) : null;
-export const firebaseAuth = firebaseApp ? getAuth(firebaseApp) : null;
-export const googleAuthProvider = new GoogleAuthProvider();
+let firebaseClientPromise;
+
+export function getFirebaseClient() {
+  if (!isFirebaseConfigured) return Promise.resolve(null);
+  if (!firebaseClientPromise) {
+    firebaseClientPromise = Promise.all([import('firebase/app'), import('firebase/auth')]).then(([appSdk, authSdk]) => {
+      const app = appSdk.getApps().length ? appSdk.getApp() : appSdk.initializeApp(firebaseConfig);
+      return {
+        auth: authSdk.getAuth(app),
+        provider: new authSdk.GoogleAuthProvider(),
+        signInWithPopup: authSdk.signInWithPopup,
+        signOut: authSdk.signOut,
+      };
+    });
+  }
+  return firebaseClientPromise;
+}

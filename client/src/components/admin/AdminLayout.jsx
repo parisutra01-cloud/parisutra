@@ -34,6 +34,7 @@ const CUSTOMERS_SUBLINKS = [
 
 const WHOLESALE_SUBLINKS = [
   { to: '/admin/wholesale', label: 'Overview', end: true },
+  { to: '/admin/wholesale/enquiries', label: 'Enquiries' },
   { to: '/admin/wholesale/customers', label: 'Wholesale Customers' },
   { to: '/admin/wholesale/bulk-orders', label: 'Bulk Orders' },
   { to: '/admin/wholesale/price-lists', label: 'Price Lists' },
@@ -588,15 +589,25 @@ function AdminShell({ user }) {
               )}
             </div>
 
-            <Link
-              to="/admin/customers/loyalty"
-              className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 font-medium text-[#1E3A5F] transition hover:bg-[#F5E4E6]"
+            <NavLink
+              to="/admin/coupons"
+              className={({ isActive }) =>
+                `flex items-center gap-3 rounded-xl px-3.5 py-2.5 font-medium transition ${
+                  isActive
+                    ? 'bg-gradient-to-r from-[#8E1428] to-[#C2183B] text-white shadow-sm'
+                    : 'text-[#1E3A5F] hover:bg-[#F5E4E6]'
+                }`
+              }
             >
-              <span className="text-[#B01634]">
-                <AdminIcon name="coupons" className="h-4 w-4" />
-              </span>
-              <span>Coupons & Offers</span>
-            </Link>
+              {({ isActive }) => (
+                <>
+                  <span className={isActive ? 'text-white' : 'text-[#B01634]'}>
+                    <AdminIcon name="coupons" className="h-4 w-4" />
+                  </span>
+                  <span>Coupons & Offers</span>
+                </>
+              )}
+            </NavLink>
 
             {/* Collapsible Content Section */}
             <div>

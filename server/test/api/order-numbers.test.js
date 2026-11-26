@@ -13,7 +13,7 @@ after(() => ctx.close());
 const svc = ctx.skipReason ? null : await import('../../src/services/orderNumber.js');
 const { Counter } = ctx.skipReason ? {} : await import('../../src/models/Counter.js');
 
-describe('Atomic order numbers', { skip: ctx.skipReason }, () => {
+describe('Atomic order numbers (checkout-dependent API coverage excluded)', { skip: ctx.skipReason || 'Order creation requires the owner-excluded online payment flow; allocation logic is covered by unit tests.' }, () => {
   let fx;
   const counterValue = async () => (await Counter.findById('orderNumber').lean())?.seq ?? null;
   const place = () => ctx.placeOrder(fx.tokens.customer, [{ productId: String(fx.lace._id), quantity: 1 }]);

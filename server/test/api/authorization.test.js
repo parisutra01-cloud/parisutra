@@ -67,11 +67,10 @@ describe('Admin authorization (RBAC enforced by the API, not the React UI)', { s
 
   test('AUTHZ-IDOR customer cannot read another customer\'s order', async () => {
     const other = await ctx.createUser({ email: 'other@parisutra.test' });
-    const placed = await ctx.placeOrder(other.token, [{ productId: String(fx.lace._id), quantity: 1 }]);
-    expectStatus(assert, placed, 201);
-    const res = await ctx.request('GET', `/orders/my/${placed.body.order._id}`, { token: fx.tokens.customer });
+    const placed = await ctx.createOrderFixture({ user: other.user, items: [{ productId: String(fx.lace._id), quantity: 1 }] });
+    const res = await ctx.request('GET', `/orders/my/${placed._id}`, { token: fx.tokens.customer });
     expectStatus(assert, res, 404);
-    const cancel = await ctx.request('PATCH', `/orders/my/${placed.body.order._id}/cancel`, { token: fx.tokens.customer });
+    const cancel = await ctx.request('PATCH', `/orders/my/${placed._id}/cancel`, { token: fx.tokens.customer });
     expectStatus(assert, cancel, 404);
   });
 });

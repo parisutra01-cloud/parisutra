@@ -264,10 +264,9 @@ describe('Admin order screens in the browser', { skip: ctx.skipReason }, () => {
 
   test('AO-10 cancelling a checkout order returns its reserved stock, as reported by the server', async () => {
     await ctx.models.Product.updateOne({ _id: fx.trim._id }, { stock: 10 });
-    const placed = await ctx.placeOrder(fx.tokens.customer, [{ productId: String(fx.trim._id), quantity: 3 }]);
-    assert.equal(placed.status, 201);
+    const placed = await ctx.createOrderFixture({ user: fx.customer, items: [{ productId: String(fx.trim._id), quantity: 3 }], reserveStock: true });
     assert.equal((await ctx.models.Product.findById(fx.trim._id)).stock, 7);
-    await open(`/admin/orders/${placed.body.order._id}`);
+    await open(`/admin/orders/${placed._id}`);
     await click(testid('action-cancelled'));
     assert.match(await textOf(testid('confirm-message')), /3 reserved units will be returned to stock/);
     await click(testid('confirm-apply'));

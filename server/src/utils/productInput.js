@@ -165,7 +165,17 @@ export function parseProductInput(body, { partial = false } = {}) {
         const url = typeof img === 'string' ? img : img?.url;
         if (!isAllowedImageUrl(url)) { errors.images = 'images must be uploaded images (Cloudinary) or /images/... paths'; break; }
         if (images.some((i) => i.url === url)) continue;
-        images.push({ url, isMain: Boolean(typeof img === 'object' && img?.isMain === true) });
+        const rawColor = typeof img === 'object' ? img?.color : undefined;
+        if (rawColor !== undefined && rawColor !== null && typeof rawColor !== 'string') {
+          errors.images = 'image color must be text';
+          break;
+        }
+        const color = typeof rawColor === 'string' ? rawColor.trim() : '';
+        if (color && (color.length > 50 || (Array.isArray(data.colors) && !data.colors.includes(color)))) {
+          errors.images = 'image color must match one of the product colors';
+          break;
+        }
+        images.push({ url, isMain: Boolean(typeof img === 'object' && img?.isMain === true), ...(color ? { color } : {}) });
       }
       if (!errors.images) {
         const mainIndex = images.findIndex((i) => i.isMain);

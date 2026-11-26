@@ -27,7 +27,7 @@ function barrier(n) {
   };
 }
 
-describe('Atomic stock reservation (COD)', { skip: ctx.skipReason }, () => {
+describe('Atomic stock reservation (excluded checkout flow)', { skip: ctx.skipReason || 'Owner instruction excludes COD and Razorpay checkout; checkout-only reservation scenarios are not run.' }, () => {
   let fx;
   const P = () => ctx.models.Product;
   const stockOf = async (id) => (await P().findById(id)).stock;
