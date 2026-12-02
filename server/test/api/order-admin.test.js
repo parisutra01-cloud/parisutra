@@ -220,7 +220,7 @@ describe('Admin order APIs', { skip: ctx.skipReason }, () => {
       expectStatus(assert, await get(`/orders/${new ctx.mongoose.Types.ObjectId()}`), 404);
       expectStatus(assert, await get('/orders/my', fx.tokens.customer), 200);
       expectStatus(assert, await get('/orders/stats'), 200);
-      expectStatus(assert, await ctx.request('GET', '/orders/track'), 400);
+      expectStatus(assert, await ctx.request('GET', '/orders/track', { token: fx.tokens.customer }), 400);
     });
 
     test('OD-03 a historical order missing newer fields is readable without invented data', async () => {
@@ -247,7 +247,7 @@ describe('Admin order APIs', { skip: ctx.skipReason }, () => {
       await raw.insertOne(paid);
       const res = await get(`/orders/${paid._id}`);
       assert.deepEqual(res.body.order.payment, { method: 'razorpay', status: 'paid', razorpayOrderId: 'order_TEST123', razorpayPaymentId: 'pay_TEST456' });
-      const track = await ctx.request('GET', '/orders/track?orderNumber=AL88001&email=customer@parisutra.test');
+      const track = await ctx.request('GET', '/orders/track?orderNumber=AL88001&email=customer@parisutra.test', { token: fx.tokens.customer });
       expectStatus(assert, track, 200);
       assert.ok(!JSON.stringify(track.body).includes('pay_TEST456'));
     });

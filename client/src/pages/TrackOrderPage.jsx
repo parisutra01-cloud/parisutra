@@ -1,15 +1,17 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { formatPrice } from '../utils/format.js';
 import PageHero from '../components/PageHero.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 
 const steps = ['pending', 'processing', 'shipped', 'delivered'];
 
 export default function TrackOrderPage() {
   const [params] = useSearchParams();
+  const { user, loading } = useAuth();
   const [orderNumber, setOrderNumber] = useState(params.get('orderNumber') || '');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(user?.email || '');
   const [order, setOrder] = useState(null);
   const [error, setError] = useState('');
 
@@ -29,8 +31,13 @@ export default function TrackOrderPage() {
 
   return (
     <>
-      <PageHero title="Track Your Order" subtitle="Enter your order number and email" breadcrumb={[{ label: 'Home', to: '/' }, { label: 'Track Order' }]} />
+      <PageHero title="Track Your Order" subtitle="Sign in and enter your order number and registered email" breadcrumb={[{ label: 'Home', to: '/' }, { label: 'Track Order' }]} />
       <div className="mx-auto max-w-lg px-4 py-10">
+        {!loading && !user ? <div className="rounded-xl border border-neutral-200 bg-white p-6 text-center">
+          <p className="text-sm">Sign in to view your order tracking details.</p>
+          <Link to="/login" className="btn-primary mt-4 inline-flex">Sign in</Link>
+        </div> : null}
+        {user && <>
         <form onSubmit={track} className="rounded-xl border border-neutral-200 bg-white p-6 space-y-4">
           <label className="block text-sm">
             Order number
@@ -57,6 +64,7 @@ export default function TrackOrderPage() {
             </div>
           </div>
         )}
+        </>}
       </div>
     </>
   );

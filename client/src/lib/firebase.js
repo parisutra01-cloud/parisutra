@@ -16,7 +16,7 @@ let firebaseClientPromise;
 export function getFirebaseClient() {
   if (!isFirebaseConfigured) return Promise.resolve(null);
   if (!firebaseClientPromise) {
-    firebaseClientPromise = Promise.all([import('firebase/app'), import('firebase/auth')]).then(([appSdk, authSdk]) => {
+    firebaseClientPromise = Promise.all([import('@firebase/app'), import('@firebase/auth')]).then(([appSdk, authSdk]) => {
       const app = appSdk.getApps().length ? appSdk.getApp() : appSdk.initializeApp(firebaseConfig);
       return {
         auth: authSdk.getAuth(app),

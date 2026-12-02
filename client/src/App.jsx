@@ -31,6 +31,7 @@ const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard.jsx'));
 const AdminFeatureUnavailablePage = lazy(() => import('./pages/admin/AdminFeatureUnavailablePage.jsx'));
 const AdminReviewManagementPage = lazy(() => import('./pages/admin/AdminReviewManagementPage.jsx'));
 const AdminCouponsPage = lazy(() => import('./pages/admin/AdminCouponsPage.jsx'));
+const AdminPaymentReconciliationPage = lazy(() => import('./pages/admin/AdminPaymentReconciliationPage.jsx'));
 const AdminProductsPage = lazy(() => import('./pages/admin/AdminProductsPage.jsx'));
 const AdminProductFormPage = lazy(() => import('./pages/admin/AdminProductFormPage.jsx'));
 const AdminCategoriesPage = lazy(() => import('./pages/admin/products/AdminCategoriesPage.jsx'));
@@ -113,6 +114,7 @@ export default function App() {
         <Route path="customers/email-marketing" element={<AdminFeatureUnavailablePage feature="Email marketing" />} />
         <Route path="customers/loyalty" element={<AdminFeatureUnavailablePage feature="Customer loyalty" />} />
         <Route path="coupons" element={<AdminCouponsPage />} />
+        <Route path="payments/reconciliation" element={<AdminPaymentReconciliationPage />} />
         <Route path="content" element={<AdminContentHub />} />
         <Route path="content/banners" element={<AdminBannersPage />} />
         <Route path="content/announcements" element={<AdminAnnouncementsPage />} />

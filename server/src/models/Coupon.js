@@ -14,6 +14,7 @@ const couponSchema = new mongoose.Schema(
     maxUses: { type: Number, default: null, min: 0 },
     maxUsesPerUser: { type: Number, default: 1, min: 0 },
     usageCount: { type: Number, default: 0, min: 0 },
+    reservedUses: { type: Number, default: 0, min: 0 },
     isActive: { type: Boolean, default: true },
     description: { type: String, default: '', maxlength: 200 },
   },

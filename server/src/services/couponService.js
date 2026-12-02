@@ -81,28 +81,47 @@ export async function resolveCouponDiscount({
   };
 }
 
-/** Atomically bump usage after an order is placed. Safe if maxUses is null. */
-export async function recordCouponRedemption({ couponId, code, userId, orderId, discount }) {
+/** Reserve a global coupon slot atomically before returning a payable intent. */
+export async function reserveCouponUse({ couponId, session }) {
+  if (!couponId) return false;
+  const filter = {
+    _id: couponId,
+    $expr: { $or: [
+      { $eq: [{ $ifNull: ['$maxUses', null] }, null] },
+      { $lt: [{ $add: [{ $ifNull: ['$usageCount', 0] }, { $ifNull: ['$reservedUses', 0] }] }, '$maxUses'] },
+    ] },
+  };
+  const options = { new: true };
+  if (session) options.session = session;
+  if (!await Coupon.findOneAndUpdate(filter, { $inc: { reservedUses: 1 } }, options)) {
+    throw new CouponError(409, 'This coupon has reached its usage limit');
+  }
+  return true;
+}
+
+/** Consume a held slot as part of payment finalization. */
+export async function recordCouponRedemption({ couponId, code, userId, orderId, discount, session, reservation = false }) {
   if (!couponId || !userId || !orderId) return;
   const filter = { _id: couponId };
-  // Keep under maxUses when a cap exists.
-  const coupon = await Coupon.findById(couponId).select('maxUses');
-  if (coupon && typeof coupon.maxUses === 'number') {
-    filter.usageCount = { $lt: coupon.maxUses };
-  }
-  const updated = await Coupon.findOneAndUpdate(filter, { $inc: { usageCount: 1 } }, { new: true });
-  if (!updated && typeof coupon?.maxUses === 'number') {
-    // Order already charged; still record redemption for audit without failing the order.
-    await Coupon.updateOne({ _id: couponId }, { $inc: { usageCount: 1 } });
+  if (reservation) filter.reservedUses = { $gt: 0 };
+  else filter.$expr = { $or: [
+    { $eq: [{ $ifNull: ['$maxUses', null] }, null] },
+    { $lt: [{ $add: [{ $ifNull: ['$usageCount', 0] }, { $ifNull: ['$reservedUses', 0] }] }, '$maxUses'] },
+  ] };
+  const options = { new: true };
+  if (session) options.session = session;
+  const update = reservation ? { $inc: { usageCount: 1, reservedUses: -1 } } : { $inc: { usageCount: 1 } };
+  if (!await Coupon.findOneAndUpdate(filter, update, options)) {
+    throw new CouponError(409, 'Coupon reservation is unavailable; payment requires admin reconciliation');
   }
   try {
-    await CouponRedemption.create({
+    await CouponRedemption.create([{
       coupon: couponId,
       user: userId,
       order: orderId,
       code,
       discount,
-    });
+    }], session ? { session } : undefined);
   } catch (err) {
     if (err?.code !== 11000) throw err;
   }

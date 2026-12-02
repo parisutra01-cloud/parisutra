@@ -155,6 +155,14 @@ describe('Coupon Workflow: Eligibility & Restriction Rules', () => {
     assert.match(exhausted.message, /usage limit/i);
   });
 
+  test('counts in-flight reservations against the strict global maxUses cap', () => {
+    const full = assessCouponEligibility({ ...baseCoupon, maxUses: 50, usageCount: 49, reservedUses: 1 }, { subtotal: 1500 });
+    assert.equal(full.ok, false);
+    assert.match(full.message, /usage limit/i);
+    const available = assessCouponEligibility({ ...baseCoupon, maxUses: 50, usageCount: 48, reservedUses: 1 }, { subtotal: 1500 });
+    assert.equal(available.ok, true);
+  });
+
   test('enforces per-user maxUsesPerUser limit', () => {
     const userExceeded = assessCouponEligibility(baseCoupon, { subtotal: 1500, userUsageCount: 1 });
     assert.equal(userExceeded.ok, false);

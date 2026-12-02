@@ -48,10 +48,10 @@ describe('Order input safety (payment-independent paths)', { skip: ctx.skipReaso
     expectStatus(assert, await ctx.request('GET', '/orders/my?status=pending'), 401);
   });
 
-  test('public tracking is an allowlist and requires the matching normalized email', async () => {
+  test('tracking requires an authenticated owner and keeps an allowlisted response', async () => {
     const order = await ctx.createOrderFixture({ user: fx.customer, items: [{ productId: fx.lace._id, quantity: 2 }] });
     const base = `/orders/track?orderNumber=${order.orderNumber}`;
-    const valid = await ctx.request('GET', `${base}&email=%20Customer@PARISUTRA.test%20`);
+    const valid = await ctx.request('GET', `${base}&email=%20Customer@PARISUTRA.test%20`, { token: fx.tokens.customer });
     expectStatus(assert, valid, 200);
     assert.deepEqual(Object.keys(valid.body.order).sort(), ['createdAt', 'itemCount', 'items', 'orderNumber', 'status', 'total', 'updatedAt']);
     for (const query of [
@@ -59,7 +59,8 @@ describe('Order input safety (payment-independent paths)', { skip: ctx.skipReaso
       `${base}&email=not-an-email`,
       '/orders/track?orderNumber[$ne]=x&email[$ne]=y',
       `${base}&orderNumber=AL1&email=customer@parisutra.test`,
-    ]) expectStatus(assert, await ctx.request('GET', query), query.includes('wrong@') ? 404 : 400, query);
+    ]) expectStatus(assert, await ctx.request('GET', query, { token: fx.tokens.customer }), query.includes('wrong@') ? 404 : 400, query);
+    expectStatus(assert, await ctx.request('GET', `${base}&email=customer@parisutra.test`), 401);
     const response = JSON.stringify(valid.body);
     for (const secret of [fx.customer.email, '9999999999', 'Test line', 'paymentStatus', 'razorpay']) assert.ok(!response.includes(secret), `tracking leaked ${secret}`);
   });

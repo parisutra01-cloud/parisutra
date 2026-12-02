@@ -3,6 +3,7 @@ import { Order } from '../models/Order.js';
 import { Product } from '../models/Product.js';
 import { PendingStockHold } from '../models/PendingStockHold.js';
 import { StockMovement } from '../models/StockMovement.js';
+import { PaymentIntent } from '../models/PaymentIntent.js';
 import { allocateOrderNumber, isDuplicateOrderNumberError, resyncOrderCounter } from './orderNumber.js';
 import { isTransactionUnsupported } from './orderStatus.js';
 import {
@@ -127,6 +128,53 @@ export async function createOrder({
   }
 
   return order;
+}
+
+/** Finalize only an already verified payment using its immutable prepare-time snapshot. */
+export async function finalizePaymentIntent(intent, { razorpayPaymentId }) {
+  const existing = await Order.findOne({ paymentIntentId: intent._id });
+  if (existing) return existing;
+  if (!intent.lineItems?.length) throw new Error('Payment session has no price snapshot; admin reconciliation is required');
+  return placeReservedOrder(intent.lineItems, {
+    user: intent.user,
+    customerName: intent.customerName,
+    customerEmail: intent.customerEmail,
+    customerPhone: intent.customerPhone,
+    items: intent.lineItems,
+    subtotal: intent.subtotal,
+    shipping: intent.shipping,
+    discount: intent.discount || 0,
+    coupon: intent.coupon || undefined,
+    total: intent.total,
+    paymentMethod: 'razorpay',
+    paymentStatus: 'paid',
+    status: 'pending',
+    shippingAddress: intent.shippingAddress,
+    razorpayOrderId: intent.razorpayOrderId,
+    razorpayPaymentId,
+    paymentIntentId: intent._id,
+  }, {
+    requireTransaction: true,
+    afterInsert: async ({ session, created }) => {
+      if (intent.couponReservationStatus === 'reserved') {
+        await recordCouponRedemption({
+          couponId: intent.couponId,
+          code: intent.couponCode,
+          userId: intent.user,
+          orderId: created._id,
+          discount: intent.discount,
+          session,
+          reservation: true,
+        });
+      }
+      const updated = await PaymentIntent.updateOne(
+        { _id: intent._id, user: intent.user, status: 'pending' },
+        { $set: { status: 'completed', couponReservationStatus: intent.couponReservationStatus === 'reserved' ? 'consumed' : 'none', order: created._id } },
+        { session },
+      );
+      if (updated.modifiedCount !== 1) throw new Error('Payment session was already finalized; retry to load the order');
+    },
+  });
 }
 
 /** Inserts an order with a fresh number from the atomic counter (Phase 5B). */
@@ -406,11 +454,12 @@ async function placeReservedOrder(lineItems, orderFields, hooks = {}) {
           session,
         });
       }
+      await hooks.afterInsert?.({ session, created });
       orderId = created._id;
     });
     return Order.findById(orderId);
   } catch (err) {
-    if (!isTransactionUnsupported(err)) throw err;
+    if (!isTransactionUnsupported(err) || hooks.requireTransaction) throw err;
     return placeReservedOrderCompensating(lineItems, orderFields, hooks);
   } finally {
     await session.endSession();
@@ -468,6 +517,7 @@ async function placeReservedOrderCompensating(lineItems, orderFields, hooks) {
       }
       await hooks.afterReserveLine?.(line);
     }
+    if (hooks.requireTransaction) throw new Error('Payment finalization requires MongoDB transactions; session remains pending for admin reconciliation');
     await hooks.beforeInsert?.();
     const order = await insertOrder({
       ...orderFields,

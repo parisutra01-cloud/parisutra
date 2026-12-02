@@ -86,7 +86,7 @@ export function assessCouponEligibility(coupon, { subtotal, now = new Date(), us
     return { ok: false, message: 'This coupon has expired' };
   }
   if (typeof coupon.maxUses === 'number' && coupon.maxUses >= 0
-    && (coupon.usageCount || 0) >= coupon.maxUses) {
+    && (coupon.usageCount || 0) + (coupon.reservedUses || 0) >= coupon.maxUses) {
     return { ok: false, message: 'This coupon has reached its usage limit' };
   }
   if (typeof coupon.maxUsesPerUser === 'number' && coupon.maxUsesPerUser >= 0
@@ -297,6 +297,7 @@ export function toAdminCoupon(doc) {
     maxUses: doc.maxUses ?? null,
     maxUsesPerUser: doc.maxUsesPerUser ?? null,
     usageCount: doc.usageCount || 0,
+    reservedUses: doc.reservedUses || 0,
     isActive: Boolean(doc.isActive),
     description: doc.description || '',
     createdAt: doc.createdAt ?? null,

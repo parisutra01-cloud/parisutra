@@ -115,7 +115,7 @@ const HELP_TOPICS = [
 const FAQS = [
   {
     q: 'How can I track my order?',
-    a: 'You can track your order anytime from the "My Orders" section in your account or via the Track Order page using your Order ID and registered phone number.',
+    a: 'Sign in to your account to track an order. The tracking page requires your order number and registered email, and only shows orders belonging to your account.',
   },
   {
     q: 'What is your return and refund policy?',

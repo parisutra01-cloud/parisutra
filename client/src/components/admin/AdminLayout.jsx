@@ -22,6 +22,7 @@ const ORDERS_SUBLINKS = [
   { to: '/admin/orders/delivered', label: 'Delivered Orders' },
   { to: '/admin/orders/cancelled', label: 'Cancelled Orders' },
   { to: '/admin/orders/returns', label: 'Return & Refunds' },
+  { to: '/admin/payments/reconciliation', label: 'Payment Reconciliation' },
 ];
 
 const CUSTOMERS_SUBLINKS = [

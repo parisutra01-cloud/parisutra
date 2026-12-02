@@ -158,13 +158,13 @@ describe('Atomic order numbers (checkout-dependent API coverage excluded)', { sk
   test('ON-11 historical and new orders remain trackable; new numbers keep the AL<digits> format', async () => {
     await ctx.models.Order.insertMany([historical('AL10005'), historical('T999')]);
     for (const number of ['AL10005', 'T999']) {
-      const res = await ctx.request('GET', `/orders/track?orderNumber=${number}&email=customer@parisutra.test`);
+      const res = await ctx.request('GET', `/orders/track?orderNumber=${number}&email=customer@parisutra.test`, { token: fx.tokens.customer });
       expectStatus(assert, res, 200, number);
       assert.equal(res.body.order.orderNumber, number);
     }
     const fresh = await place();
     assert.match(fresh.body.order.orderNumber, /^AL[1-9][0-9]*$/);
-    const tracked = await ctx.request('GET', `/orders/track?orderNumber=${fresh.body.order.orderNumber.toLowerCase()}&email=customer@parisutra.test`);
+    const tracked = await ctx.request('GET', `/orders/track?orderNumber=${fresh.body.order.orderNumber.toLowerCase()}&email=customer@parisutra.test`, { token: fx.tokens.customer });
     expectStatus(assert, tracked, 200);
   });
 

@@ -47,11 +47,11 @@ describe('Order APIs (payment-independent paths)', { skip: ctx.skipReason }, () 
   test('tracking exposes only the allowlisted public view and requires matching email', async () => {
     const order = await fixture();
     const query = `/orders/track?orderNumber=${order.orderNumber}&email=${encodeURIComponent(fx.customer.email)}`;
-    const track = await ctx.request('GET', query);
+    const track = await ctx.request('GET', query, { token: fx.tokens.customer });
     expectStatus(assert, track, 200);
     assert.deepEqual(Object.keys(track.body.order).sort(), ['createdAt', 'itemCount', 'items', 'orderNumber', 'status', 'total', 'updatedAt']);
     assert.ok(!JSON.stringify(track.body).includes(fx.customer.email));
-    expectStatus(assert, await ctx.request('GET', `/orders/track?orderNumber=${order.orderNumber}&email=wrong@example.test`), 404);
+    expectStatus(assert, await ctx.request('GET', `/orders/track?orderNumber=${order.orderNumber}&email=wrong@example.test`, { token: fx.tokens.customer }), 404);
   });
 
   test('customer cancellation restores only the recorded reservation once', async () => {

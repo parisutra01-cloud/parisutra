@@ -75,8 +75,11 @@ const orderSchema = new mongoose.Schema(
     },
     razorpayOrderId: String,
     razorpayPaymentId: String,
+    paymentIntentId: { type: mongoose.Schema.Types.ObjectId, ref: 'PaymentIntent', select: false },
   },
   { timestamps: true }
 );
+
+orderSchema.index({ paymentIntentId: 1 }, { unique: true, sparse: true });
 
 export const Order = mongoose.model('Order', orderSchema);

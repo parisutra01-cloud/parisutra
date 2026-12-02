@@ -270,7 +270,7 @@ describe('Order status transitions and cancellation', { skip: ctx.skipReason }, 
     const mine = await ctx.request('GET', `/orders/my/${order._id}`, { token: fx.tokens.customer });
     expectStatus(assert, mine, 200);
     assert.equal(mine.body.order.status, 'cancelled');
-    const track = await ctx.request('GET', `/orders/track?orderNumber=${order.orderNumber}&email=customer@parisutra.test`);
+    const track = await ctx.request('GET', `/orders/track?orderNumber=${order.orderNumber}&email=customer@parisutra.test`, { token: fx.tokens.customer });
     expectStatus(assert, track, 200);
     assert.equal(track.body.order.status, 'cancelled');
     assert.ok(!('stockReservation' in track.body.order) && !('cancelledBy' in track.body.order));

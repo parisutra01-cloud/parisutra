@@ -41,7 +41,7 @@ router.post('/', authRequired, (_req, res) => {
 });
 
 // Public: returns only the minimal tracking view (no address, phone, email or payment data).
-router.get('/track', async (req, res) => {
+router.get('/track', authRequired, async (req, res) => {
   let filter;
   try {
     filter = parseTrackingQuery(req.query);
@@ -49,7 +49,7 @@ router.get('/track', async (req, res) => {
     if (err instanceof OrderInputError) return inputError(res, err);
     throw err;
   }
-  const order = await Order.findOne(filter);
+  const order = await Order.findOne({ ...filter, user: req.userId });
   if (!order) return res.status(404).json({ message: 'Order not found' });
   res.json({ order: toTrackingView(order) });
 });
