@@ -31,9 +31,10 @@ export default function HeroCarousel({ banners, fallback }) {
   return (
     <section className="relative min-h-[460px] overflow-hidden bg-[#f6efe6] md:min-h-[560px]">
       <img
+        key={image}
         src={image}
         alt=""
-        className={`absolute inset-0 h-full w-full object-cover ${isFinishingTouch(slide) ? 'object-[62%_center]' : 'object-center'}`}
+        className={`hero-kenburns absolute inset-0 h-full w-full object-cover ${isFinishingTouch(slide) ? 'object-[62%_center]' : 'object-center'}`}
       />
       <div
         className={`pointer-events-none absolute inset-0 bg-gradient-to-r ${
@@ -42,7 +43,7 @@ export default function HeroCarousel({ banners, fallback }) {
             : 'from-[#f6efe6] from-[12%] via-[#f6efe6]/85 via-[42%] to-transparent'
         }`}
       />
-      <div className="relative mx-auto flex max-w-7xl flex-col justify-center px-6 py-14 md:min-h-[560px] md:px-10 md:py-16">
+      <div key={index} className="hero-copy-enter relative mx-auto flex max-w-7xl flex-col justify-center px-6 py-14 md:min-h-[560px] md:px-10 md:py-16">
         {slide.subtitle && (
           <p className="text-[11px] font-medium uppercase tracking-[0.28em] text-maroon md:text-xs">
             {slide.subtitle}

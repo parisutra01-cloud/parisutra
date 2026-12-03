@@ -5,7 +5,7 @@ import { Category } from '../models/Category.js';
 import { authRequired, adminRequired } from '../middleware/auth.js';
 import { slugify } from '../utils/slugify.js';
 import { escapeRegex } from '../utils/escapeRegex.js';
-import { parseProductInput, crossFieldErrors, validationBody } from '../utils/productInput.js';
+import { parseProductInput, crossFieldErrors, validationBody, isAllowedImageUrl } from '../utils/productInput.js';
 import { StockInputError, parseStockAdjustment, parseStockSet, parseExpectedStock, parseOptionalStockReason } from '../utils/stockInput.js';
 import {
   StockAdjustmentError, adjustStock, setStock, expectedStockFilter, stockValue, logStockChange,
@@ -200,6 +200,33 @@ router.get('/manage', authRequired, adminRequired, async (req, res) => {
     productStats(),
   ]);
   res.json({ products, pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) }, stats });
+});
+
+/** Replace a product's variants explicitly; ordinary product edits cannot mass-assign this field. */
+router.put('/:id/variations', authRequired, adminRequired, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return badRequest(res, 'Invalid id');
+  if (!Array.isArray(req.body?.variations) || req.body.variations.length > 50) return badRequest(res, 'Variations must be a list of at most 50 entries.');
+  const variations = [];
+  for (const [index, raw] of req.body.variations.entries()) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return badRequest(res, `Variation ${index + 1} must be an object.`);
+    const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+    const sku = typeof raw.sku === 'string' ? raw.sku.trim() : '';
+    const price = Number(raw.price);
+    const comparePrice = raw.comparePrice === '' || raw.comparePrice == null ? undefined : Number(raw.comparePrice);
+    const stock = Number(raw.stock);
+    if (!name || name.length > 100 || sku.length > 64 || !Number.isFinite(price) || price <= 0 || !Number.isInteger(stock) || stock < 0 || (comparePrice !== undefined && (!Number.isFinite(comparePrice) || comparePrice < price))) return badRequest(res, `Variation ${index + 1} has invalid name, SKU, price, compare price, or stock.`);
+    const attrs = raw.attributes && typeof raw.attributes === 'object' ? raw.attributes : {};
+    if (Object.values(attrs).some((value) => typeof value !== 'string' || value.length > 60)) return badRequest(res, `Variation ${index + 1} attributes must be short text.`);
+    if (typeof raw.isActive !== 'boolean') return badRequest(res, `Variation ${index + 1} isActive must be boolean.`);
+    const image = typeof raw.image === 'string' ? raw.image.trim() : '';
+    if (image && !isAllowedImageUrl(image)) return badRequest(res, `Variation ${index + 1} image URL is not allowed.`);
+    variations.push({ name, sku, price, comparePrice, stock, isActive: raw.isActive, image, attributes: { color: typeof attrs.color === 'string' ? attrs.color.trim() : '', width: typeof attrs.width === 'string' ? attrs.width.trim() : '' } });
+  }
+  const product = await Product.findById(req.params.id);
+  if (!product) return res.status(404).json({ message: 'Product not found.' });
+  product.variations = variations;
+  await product.save();
+  res.json({ product: { _id: product._id, title: product.title, sku: product.sku, variations: product.variations } });
 });
 
 /**

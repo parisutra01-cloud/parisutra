@@ -48,10 +48,12 @@ const WHOLESALE_SUBLINKS = [
 
 const CONTENT_SUBLINKS = [
   { to: '/admin/content/banners', label: 'Banners' },
+  { to: '/admin/content/design-images', label: 'Design Images' },
   { to: '/admin/content/homepage', label: 'Collection Pages' },
   { to: '/admin/content/blogs', label: 'Blogs & Articles' },
   { to: '/admin/content/announcements', label: 'Top banner' },
   { to: '/admin/content/faqs', label: 'FAQs' },
+  { to: '/admin/content/messages', label: 'Contact Messages' },
   { to: '/admin/media', label: 'Media Library' },
 ];
 
@@ -63,6 +65,28 @@ const REPORTS_SUBLINKS = [
   { to: '/admin/reports/inventory', label: 'Inventory Reports' },
   { to: '/admin/reports/export', label: 'Export Reports' },
 ];
+
+
+function AdminCollapsiblePanel({ open, children, className = '' }) {
+  return (
+    <div
+      className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${
+        open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+      }`}
+      aria-hidden={!open}
+    >
+      <div className="min-h-0 overflow-hidden">
+        <div
+          className={`ml-5 mt-1 space-y-0.5 border-l border-[#E6CFD3] pl-3 transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none ${
+            open ? 'translate-y-0 opacity-100' : '-translate-y-1 opacity-0'
+          } ${className}`}
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /**
  * Route guard for /admin/*. It only decides what to render; all layout state lives in AdminShell,
@@ -118,12 +142,13 @@ function AdminShell({ user }) {
   const isContentSection = pathname.startsWith('/admin/content') || pathname.startsWith('/admin/media');
   const isWholesaleSection = pathname.startsWith('/admin/wholesale');
   const isReportsSection = pathname.startsWith('/admin/reports');
+  const isSettingsSection = pathname.startsWith('/admin/settings');
 
   const [productsOpen, setProductsOpen] = useState(isProductsSection);
   const [ordersOpen, setOrdersOpen] = useState(isOrdersSection);
   const [customersOpen, setCustomersOpen] = useState(isCustomersSection);
-  const [wholesaleOpen, setWholesaleOpen] = useState(!isProductsSection && !isOrdersSection && !isCustomersSection && !isReportsSection);
-  const [contentOpen, setContentOpen] = useState(!isProductsSection && !isOrdersSection && !isCustomersSection && !isReportsSection);
+  const [wholesaleOpen, setWholesaleOpen] = useState(isWholesaleSection);
+  const [contentOpen, setContentOpen] = useState(isContentSection);
   const [reportsOpen, setReportsOpen] = useState(isReportsSection);
   const [globalSearch, setGlobalSearch] = useState('');
 
@@ -159,13 +184,14 @@ function AdminShell({ user }) {
       setContentOpen(false);
     } else if (pathname.startsWith('/admin/content') || pathname.startsWith('/admin/media')) {
       setContentOpen(true);
-      setWholesaleOpen(true);
+      setWholesaleOpen(false);
       setProductsOpen(false);
       setOrdersOpen(false);
       setCustomersOpen(false);
       setReportsOpen(false);
     } else if (pathname.startsWith('/admin/wholesale')) {
       setWholesaleOpen(true);
+      setContentOpen(false);
       setProductsOpen(false);
       setOrdersOpen(false);
       setCustomersOpen(false);
@@ -245,24 +271,6 @@ function AdminShell({ user }) {
                           ? 'Search images, videos, documents by name, tags, or type...'
                           : 'Search content by title, type, product, category, or status...';
 
-  const promoSubtext = isProductsSection
-    ? 'Track sales, manage products and reach more customers.'
-    : isOrdersSection
-      ? 'Track sales, manage products and reach more customers.'
-      : isCustomersSection
-        ? 'Track sales, manage customers and reach more customers.'
-      : pathname.includes('/announcements')
-        ? 'Keep your wholesale customers updated with important news.'
-        : pathname.includes('/blogs')
-          ? 'Create engaging content to educate and attract wholesale customers.'
-          : pathname.includes('/faqs')
-            ? 'Create helpful content to support your wholesale customers.'
-            : pathname.includes('/homepage')
-              ? 'Create beautiful collection pages to showcase your wholesale range.'
-              : pathname.includes('/media')
-                ? 'Organize and manage your media files easily for better content.'
-                : 'Create engaging wholesale content to inform and attract customers.';
-
   // Mobile/tablet navigation drawer (below the lg breakpoint the sidebar is off-canvas).
   const [navOpen, setNavOpen] = useState(false);
   const closeNavButton = useRef(null);
@@ -323,11 +331,20 @@ function AdminShell({ user }) {
   };
 
   const handleWholesaleHeaderClick = () => {
-    if (!isWholesaleSection && !isContentSection) {
+    if (!isWholesaleSection) {
       setWholesaleOpen(true);
       navigate('/admin/wholesale');
     } else {
       setWholesaleOpen((v) => !v);
+    }
+  };
+
+  const handleContentHeaderClick = () => {
+    if (!isContentSection) {
+      setContentOpen(true);
+      navigate('/admin/content');
+    } else {
+      setContentOpen((v) => !v);
     }
   };
 
@@ -409,7 +426,7 @@ function AdminShell({ user }) {
               <button
                 type="button"
                 onClick={handleProductsHeaderClick}
-                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 font-semibold transition cursor-pointer ${
+                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 font-semibold transition-[background,color,box-shadow] duration-200 ease-out cursor-pointer ${
                   isProductsSection
                     ? 'bg-gradient-to-r from-[#8E1428] to-[#C2183B] text-white shadow-sm'
                     : 'text-[#1E3A5F] hover:bg-[#F5E4E6]'
@@ -423,17 +440,17 @@ function AdminShell({ user }) {
                 </span>
                 <AdminIcon
                   name="chevron-down"
-                  className={`h-3.5 w-3.5 transition-transform ${productsOpen ? 'rotate-180' : ''}`}
+                  className={`h-3.5 w-3.5 transition-transform duration-300 ease-out motion-reduce:transition-none ${productsOpen ? 'rotate-180' : ''}`}
                 />
               </button>
 
-              {productsOpen && (
-                <div className="ml-5 mt-1 space-y-0.5 border-l border-[#E6CFD3] pl-3">
+              <AdminCollapsiblePanel open={productsOpen}>
                   {PRODUCTS_SUBLINKS.map((sub) => (
                     <NavLink
                       key={sub.to + sub.label}
                       to={sub.to}
                       end={sub.end}
+                      tabIndex={productsOpen ? undefined : -1}
                       className={({ isActive }) =>
                         `block rounded-lg px-2.5 py-1.5 text-[11px] transition ${
                           isActive
@@ -445,8 +462,7 @@ function AdminShell({ user }) {
                       {sub.label}
                     </NavLink>
                   ))}
-                </div>
-              )}
+              </AdminCollapsiblePanel>
             </div>
 
             {/* Collapsible Orders Section */}
@@ -454,7 +470,7 @@ function AdminShell({ user }) {
               <button
                 type="button"
                 onClick={handleOrdersHeaderClick}
-                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 font-semibold transition cursor-pointer ${
+                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 font-semibold transition-[background,color,box-shadow] duration-200 ease-out cursor-pointer ${
                   isOrdersSection
                     ? 'bg-gradient-to-r from-[#8E1428] to-[#C2183B] text-white shadow-sm'
                     : 'text-[#1E3A5F] hover:bg-[#F5E4E6]'
@@ -468,17 +484,17 @@ function AdminShell({ user }) {
                 </span>
                 <AdminIcon
                   name="chevron-down"
-                  className={`h-3.5 w-3.5 transition-transform ${ordersOpen ? 'rotate-180' : ''}`}
+                  className={`h-3.5 w-3.5 transition-transform duration-300 ease-out motion-reduce:transition-none ${ordersOpen ? 'rotate-180' : ''}`}
                 />
               </button>
 
-              {ordersOpen && (
-                <div className="ml-5 mt-1 space-y-0.5 border-l border-[#E6CFD3] pl-3">
+              <AdminCollapsiblePanel open={ordersOpen}>
                   {ORDERS_SUBLINKS.map((sub) => (
                     <NavLink
                       key={sub.to}
                       to={sub.to}
                       end={sub.end}
+                      tabIndex={ordersOpen ? undefined : -1}
                       className={({ isActive }) =>
                         `block rounded-lg px-2.5 py-1.5 text-[11px] transition ${
                           isActive
@@ -490,8 +506,7 @@ function AdminShell({ user }) {
                       {sub.label}
                     </NavLink>
                   ))}
-                </div>
-              )}
+              </AdminCollapsiblePanel>
             </div>
 
             {/* Collapsible Customers Section */}
@@ -499,7 +514,7 @@ function AdminShell({ user }) {
               <button
                 type="button"
                 onClick={handleCustomersHeaderClick}
-                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 font-semibold transition cursor-pointer ${
+                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 font-semibold transition-[background,color,box-shadow] duration-200 ease-out cursor-pointer ${
                   isCustomersSection
                     ? 'bg-gradient-to-r from-[#8E1428] to-[#C2183B] text-white shadow-sm'
                     : 'text-[#1E3A5F] hover:bg-[#F5E4E6]'
@@ -513,17 +528,17 @@ function AdminShell({ user }) {
                 </span>
                 <AdminIcon
                   name="chevron-down"
-                  className={`h-3.5 w-3.5 transition-transform ${customersOpen ? 'rotate-180' : ''}`}
+                  className={`h-3.5 w-3.5 transition-transform duration-300 ease-out motion-reduce:transition-none ${customersOpen ? 'rotate-180' : ''}`}
                 />
               </button>
 
-              {customersOpen && (
-                <div className="ml-5 mt-1 space-y-0.5 border-l border-[#E6CFD3] pl-3">
+              <AdminCollapsiblePanel open={customersOpen}>
                   {CUSTOMERS_SUBLINKS.map((sub) => (
                     <NavLink
                       key={sub.to}
                       to={sub.to}
                       end={sub.end}
+                      tabIndex={customersOpen ? undefined : -1}
                       className={({ isActive }) =>
                         `block rounded-lg px-2.5 py-1.5 text-[11px] transition ${
                           isActive
@@ -535,8 +550,7 @@ function AdminShell({ user }) {
                       {sub.label}
                     </NavLink>
                   ))}
-                </div>
-              )}
+              </AdminCollapsiblePanel>
             </div>
 
             {/* Collapsible Wholesale Section */}
@@ -544,8 +558,8 @@ function AdminShell({ user }) {
               <button
                 type="button"
                 onClick={handleWholesaleHeaderClick}
-                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 font-semibold transition cursor-pointer ${
-                  !isOrdersSection && !isCustomersSection && (isWholesaleSection || isContentSection)
+                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 font-semibold transition-[background,color,box-shadow] duration-200 ease-out cursor-pointer ${
+                  isWholesaleSection
                     ? 'bg-gradient-to-r from-[#8E1428] to-[#C2183B] text-white shadow-sm'
                     : 'text-[#1E3A5F] hover:bg-[#F5E4E6]'
                 }`}
@@ -553,7 +567,7 @@ function AdminShell({ user }) {
                 <span className="flex items-center gap-3">
                   <span
                     className={
-                      !isOrdersSection && !isCustomersSection && (isWholesaleSection || isContentSection)
+                      isWholesaleSection
                         ? 'text-white'
                         : 'text-[#B01634]'
                     }
@@ -564,17 +578,17 @@ function AdminShell({ user }) {
                 </span>
                 <AdminIcon
                   name="chevron-down"
-                  className={`h-3.5 w-3.5 transition-transform ${wholesaleOpen ? 'rotate-180' : ''}`}
+                  className={`h-3.5 w-3.5 transition-transform duration-300 ease-out motion-reduce:transition-none ${wholesaleOpen ? 'rotate-180' : ''}`}
                 />
               </button>
 
-              {wholesaleOpen && (
-                <div className="ml-5 mt-1.5 space-y-0.5 border-l border-[#E6CFD3] pl-3">
+              <AdminCollapsiblePanel open={wholesaleOpen}>
                   {WHOLESALE_SUBLINKS.map((sub) => (
                     <NavLink
                       key={sub.to + sub.label}
                       to={sub.to}
                       end={sub.end}
+                      tabIndex={wholesaleOpen ? undefined : -1}
                       className={({ isActive }) =>
                         `block rounded-lg px-2.5 py-1.5 text-[11px] transition ${
                           isActive
@@ -586,8 +600,7 @@ function AdminShell({ user }) {
                       {sub.label}
                     </NavLink>
                   ))}
-                </div>
-              )}
+              </AdminCollapsiblePanel>
             </div>
 
             <NavLink
@@ -611,33 +624,34 @@ function AdminShell({ user }) {
             </NavLink>
 
             {/* Collapsible Content Section */}
-            <div>
-              <div className="flex items-center justify-between rounded-xl px-3.5 py-2.5 font-medium text-[#1E3A5F] hover:bg-[#F5E4E6]">
-                <Link to="/admin/content" className="flex flex-1 items-center gap-3">
-                  <span className="text-[#B01634]">
+            <div className="pt-0.5">
+              <button
+                type="button"
+                onClick={handleContentHeaderClick}
+                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 font-semibold transition-[background,color,box-shadow] duration-200 ease-out cursor-pointer ${
+                  isContentSection
+                    ? 'bg-gradient-to-r from-[#8E1428] to-[#C2183B] text-white shadow-sm'
+                    : 'text-[#1E3A5F] hover:bg-[#F5E4E6]'
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <span className={isContentSection ? 'text-white' : 'text-[#B01634]'}>
                     <AdminIcon name="content" className="h-4 w-4" />
                   </span>
                   <span>Content</span>
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => setContentOpen((v) => !v)}
-                  className="text-neutral-400 cursor-pointer p-0.5"
-                  aria-label="Toggle Content Menu"
-                >
-                  <AdminIcon
-                    name="chevron-down"
-                    className={`h-3.5 w-3.5 transition-transform ${contentOpen ? 'rotate-180' : ''}`}
-                  />
-                </button>
-              </div>
+                </span>
+                <AdminIcon
+                  name="chevron-down"
+                  className={`h-3.5 w-3.5 transition-transform duration-300 ease-out motion-reduce:transition-none ${contentOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
 
-              {contentOpen && (
-                <div className="ml-5 mt-1 space-y-0.5 border-l border-[#E6CFD3] pl-3">
+              <AdminCollapsiblePanel open={contentOpen}>
                   {CONTENT_SUBLINKS.map((sub) => (
                     <NavLink
                       key={sub.to}
                       to={sub.to}
+                      tabIndex={contentOpen ? undefined : -1}
                       className={({ isActive }) =>
                         `block rounded-lg px-2.5 py-1.5 text-[11px] transition ${
                           isActive
@@ -649,29 +663,15 @@ function AdminShell({ user }) {
                       {sub.label}
                     </NavLink>
                   ))}
-                </div>
-              )}
+              </AdminCollapsiblePanel>
             </div>
-
-            <Link
-              to="/admin/content/homepage"
-              className="flex items-center justify-between rounded-xl px-3.5 py-2.5 font-medium text-[#1E3A5F] transition hover:bg-[#F5E4E6]"
-            >
-              <span className="flex items-center gap-3">
-                <span className="text-[#B01634]">
-                  <AdminIcon name="design" className="h-4 w-4" />
-                </span>
-                <span>Website Design</span>
-              </span>
-              <AdminIcon name="chevron-down" className="h-3.5 w-3.5 text-neutral-400" />
-            </Link>
 
             {/* Collapsible Reports Section */}
             <div className="pt-0.5">
               <button
                 type="button"
                 onClick={handleReportsHeaderClick}
-                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 font-semibold transition cursor-pointer ${
+                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 font-semibold transition-[background,color,box-shadow] duration-200 ease-out cursor-pointer ${
                   isReportsSection
                     ? 'bg-gradient-to-r from-[#8E1428] to-[#C2183B] text-white shadow-sm'
                     : 'text-[#1E3A5F] hover:bg-[#F5E4E6]'
@@ -685,16 +685,16 @@ function AdminShell({ user }) {
                 </span>
                 <AdminIcon
                   name="chevron-down"
-                  className={`h-3.5 w-3.5 transition-transform ${reportsOpen ? 'rotate-180' : ''}`}
+                  className={`h-3.5 w-3.5 transition-transform duration-300 ease-out motion-reduce:transition-none ${reportsOpen ? 'rotate-180' : ''}`}
                 />
               </button>
 
-              {reportsOpen && (
-                <div className="ml-5 mt-1 space-y-0.5 border-l border-[#E6CFD3] pl-3">
+              <AdminCollapsiblePanel open={reportsOpen}>
                   {REPORTS_SUBLINKS.map((sub) => (
                     <NavLink
                       key={sub.to}
                       to={sub.to}
+                      tabIndex={reportsOpen ? undefined : -1}
                       className={({ isActive }) =>
                         `block rounded-lg px-2.5 py-1.5 text-[11px] transition ${
                           isActive
@@ -706,65 +706,32 @@ function AdminShell({ user }) {
                       {sub.label}
                     </NavLink>
                   ))}
-                </div>
-              )}
+              </AdminCollapsiblePanel>
             </div>
 
-            <Link
-              to="/admin/content/messages"
-              className="flex items-center justify-between rounded-xl px-3.5 py-2.5 font-medium text-[#1E3A5F] transition hover:bg-[#F5E4E6]"
+            <NavLink
+              to="/admin/settings"
+              className={({ isActive }) =>
+                `flex items-center gap-3 rounded-xl px-3.5 py-2.5 font-medium transition ${
+                  isActive
+                    ? 'bg-gradient-to-r from-[#8E1428] to-[#C2183B] text-white shadow-sm'
+                    : 'text-[#1E3A5F] hover:bg-[#F5E4E6]'
+                }`
+              }
             >
-              <span className="flex items-center gap-3">
-                <span className="text-[#B01634]">
-                  <AdminIcon name="settings" className="h-4 w-4" />
-                </span>
-                <span>Settings</span>
-              </span>
-              <AdminIcon name="chevron-down" className="h-3.5 w-3.5 text-neutral-400" />
-            </Link>
+              {({ isActive }) => (
+                <>
+                  <span className={isActive ? 'text-white' : 'text-[#B01634]'}>
+                    <AdminIcon name="settings" className="h-4 w-4" />
+                  </span>
+                  <span>Settings</span>
+                </>
+              )}
+            </NavLink>
 
-            <Link
-              to="/admin/customers/email-marketing"
-              className="flex items-center justify-between rounded-xl px-3.5 py-2.5 font-medium text-[#1E3A5F] transition hover:bg-[#F5E4E6]"
-            >
-              <span className="flex items-center gap-3">
-                <span className="text-[#B01634]">
-                  <AdminIcon name="megaphone" className="h-4 w-4" />
-                </span>
-                <span>Marketing</span>
-              </span>
-              <AdminIcon name="chevron-down" className="h-3.5 w-3.5 text-neutral-400" />
-            </Link>
-
-            <Link
-              to="/admin/content/faqs"
-              className="flex items-center justify-between rounded-xl px-3.5 py-2.5 font-medium text-[#1E3A5F] transition hover:bg-[#F5E4E6]"
-            >
-              <span className="flex items-center gap-3">
-                <span className="text-[#B01634]">
-                  <AdminIcon name="support" className="h-4 w-4" />
-                </span>
-                <span>Support / Help</span>
-              </span>
-              <AdminIcon name="chevron-down" className="h-3.5 w-3.5 text-neutral-400" />
-            </Link>
           </nav>
         </div>
 
-        {/* Bottom Grow Your Business Card */}
-        <div className="mt-6 rounded-2xl border border-[#F0D5D9] bg-[#FDF5F3] p-4 text-center shadow-2xs">
-          <div className="mx-auto flex h-8 w-8 items-center justify-center rounded-full bg-[#FEF3C7] text-[#D97706]">
-            <AdminIcon name="crown" className="h-4 w-4" />
-          </div>
-          <h4 className="mt-2 font-serif text-sm font-bold text-[#8E1428]">Grow Your Business</h4>
-          <p className="mt-1 text-[10px] leading-relaxed text-[#475569]">{promoSubtext}</p>
-          <button
-            type="button"
-            className="mt-3 w-full rounded-lg bg-gradient-to-r from-[#8E1428] to-[#C81E45] py-2 text-[11px] font-semibold text-white shadow-sm transition hover:opacity-95 cursor-pointer"
-          >
-            Upgrade Plan →
-          </button>
-        </div>
       </aside>
 
       {/* Main Right Workspace */}

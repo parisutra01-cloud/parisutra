@@ -9,6 +9,7 @@ import mongoose from 'mongoose';
 const holdLineSchema = new mongoose.Schema(
   {
     productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
+    variationId: { type: mongoose.Schema.Types.ObjectId, default: null },
     quantity: { type: Number, required: true, min: 1 },
     held: { type: Boolean, default: true },
     released: { type: Boolean, default: false },

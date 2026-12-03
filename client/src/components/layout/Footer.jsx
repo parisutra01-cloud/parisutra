@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { NAV_LINKS } from '../../data/nav.js';
 import BrandLogo from '../BrandLogo.jsx';
+import { useStoreSettings } from '../../context/StoreSettingsContext.jsx';
 
 export default function Footer() {
   const [email, setEmail] = useState('');
+  const storeSettings = useStoreSettings();
 
   return (
     <footer className="mt-auto bg-maroon text-white">
@@ -64,6 +66,13 @@ export default function Footer() {
               <li><Link to="/contact" className="hover:text-gold-light">FAQ</Link></li>
               <li><Link to="/contact" className="hover:text-gold-light">Contact Us</Link></li>
             </ul>
+            {(storeSettings?.supportEmail || storeSettings?.supportPhone || storeSettings?.businessAddress) && (
+              <address className="mt-4 space-y-1 not-italic text-xs leading-relaxed text-white/75">
+                {storeSettings.supportEmail && <a className="block hover:text-gold-light" href={`mailto:${storeSettings.supportEmail}`}>{storeSettings.supportEmail}</a>}
+                {storeSettings.supportPhone && <a className="block hover:text-gold-light" href={`tel:${storeSettings.supportPhone.replace(/[^+\d]/g, '')}`}>{storeSettings.supportPhone}</a>}
+                {storeSettings.businessAddress && <span className="block">{storeSettings.businessAddress}</span>}
+              </address>
+            )}
             <div className="mt-6 rounded-lg border border-white/15 bg-white/5 p-4">
               <p className="text-xs font-semibold uppercase text-gold-light">Wholesale Enquiry</p>
               <p className="mt-1 text-xs text-white/80">Bulk orders for boutiques & designers.</p>
@@ -78,19 +87,19 @@ export default function Footer() {
           <p>© {new Date().getFullYear()} PARISUTRA. All Rights Reserved.</p>
           <div className="flex items-center gap-4">
             <span className="uppercase tracking-wider text-gold-light text-[11px] font-semibold">Follow Us</span>
-            <a href="https://instagram.com" target="_blank" rel="noreferrer" className="text-white/80 hover:text-gold-light transition" aria-label="Instagram">
+            <a href={storeSettings?.instagramUrl || 'https://instagram.com'} target="_blank" rel="noreferrer" className="text-white/80 hover:text-gold-light transition" aria-label="Instagram">
               <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
                 <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
                 <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
               </svg>
             </a>
-            <a href="https://facebook.com" target="_blank" rel="noreferrer" className="text-white/80 hover:text-gold-light transition" aria-label="Facebook">
+            <a href={storeSettings?.facebookUrl || 'https://facebook.com'} target="_blank" rel="noreferrer" className="text-white/80 hover:text-gold-light transition" aria-label="Facebook">
               <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden="true">
                 <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
               </svg>
             </a>
-            <a href="https://youtube.com" target="_blank" rel="noreferrer" className="text-white/80 hover:text-gold-light transition" aria-label="YouTube">
+            <a href={storeSettings?.youtubeUrl || 'https://youtube.com'} target="_blank" rel="noreferrer" className="text-white/80 hover:text-gold-light transition" aria-label="YouTube">
               <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden="true">
                 <path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19.1c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.35 29 29 0 0 0-.46-5.33zM9.75 15.02V8.48l5.75 3.27z" />
               </svg>

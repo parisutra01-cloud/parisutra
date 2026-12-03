@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useCart } from '../../context/CartContext.jsx';
+import { getCartItemKey, useCart } from '../../context/CartContext.jsx';
 import { formatPrice, unitLabel } from '../../utils/format.js';
 
 const FREE_SHIPPING_THRESHOLD = 999;
@@ -114,7 +114,7 @@ export default function CartDrawer() {
             ) : (
               <ul className="divide-y divide-neutral-100">
                 {items.map((item) => (
-                  <li key={item.productId} className="flex gap-4 py-4">
+                  <li key={getCartItemKey(item)} className="flex gap-4 py-4">
                     {/* Thumbnail */}
                     <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-neutral-200/80 bg-neutral-50">
                       <img
@@ -140,7 +140,7 @@ export default function CartDrawer() {
                           </Link>
                           <button
                             type="button"
-                            onClick={() => removeItem(item.productId)}
+                            onClick={() => removeItem(getCartItemKey(item))}
                             className="text-neutral-400 hover:text-red-600 transition"
                             title="Remove item"
                           >
@@ -152,6 +152,7 @@ export default function CartDrawer() {
                         <p className="text-[11px] text-neutral-500">
                           Unit: {unitLabel(item.unit)} · {formatPrice(item.price)}
                         </p>
+                        {item.variationLabel && <p className="text-[11px] text-neutral-600">Option: {item.variationLabel}</p>}
                       </div>
 
                       <div className="flex items-center justify-between pt-2">
@@ -159,7 +160,7 @@ export default function CartDrawer() {
                         <div className="flex items-center rounded-lg border border-neutral-200 bg-neutral-50">
                           <button
                             type="button"
-                            onClick={() => updateQuantity(item.productId, item.quantity - 1)}
+                            onClick={() => updateQuantity(getCartItemKey(item), item.quantity - 1)}
                             disabled={item.quantity <= 1}
                             className="flex h-7 w-7 items-center justify-center text-xs font-bold text-neutral-600 hover:bg-neutral-200/60 disabled:opacity-30 rounded-l-lg transition"
                           >
@@ -170,8 +171,9 @@ export default function CartDrawer() {
                           </span>
                           <button
                             type="button"
-                            onClick={() => updateQuantity(item.productId, item.quantity + 1)}
-                            className="flex h-7 w-7 items-center justify-center text-xs font-bold text-neutral-600 hover:bg-neutral-200/60 rounded-r-lg transition"
+                            onClick={() => updateQuantity(getCartItemKey(item), item.quantity + 1)}
+                            disabled={item.variantStock != null && Number.isFinite(Number(item.variantStock)) && item.variationId && item.quantity >= Number(item.variantStock)}
+                            className="flex h-7 w-7 items-center justify-center text-xs font-bold text-neutral-600 hover:bg-neutral-200/60 rounded-r-lg transition disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             +
                           </button>

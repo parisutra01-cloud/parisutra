@@ -17,6 +17,7 @@ export const STOCK_MOVEMENT_SOURCES = Object.freeze([
 const stockMovementSchema = new mongoose.Schema(
   {
     product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
+    variationId: { type: mongoose.Schema.Types.ObjectId, default: null },
     delta: { type: Number, required: true },
     previousStock: { type: Number, required: true },
     newStock: { type: Number, required: true },

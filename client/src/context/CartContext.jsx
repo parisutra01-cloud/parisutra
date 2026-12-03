@@ -5,6 +5,11 @@ const STORAGE_KEY = 'arc_cart';
 const COUPON_KEY = 'arc_cart_coupon';
 const INIT_KEY = 'arc_cart_seeded_v1';
 
+export function getCartItemKey(item) {
+  if (item?.cartKey) return item.cartKey;
+  return `${item?.productId || item?.slug || 'item'}::${item?.variationId || 'base'}`;
+}
+
 function loadCoupon() {
   try {
     const raw = localStorage.getItem(COUPON_KEY);
@@ -97,11 +102,16 @@ export function CartProvider({ children }) {
   const openCart = () => setIsCartOpen(true);
   const closeCart = () => setIsCartOpen(false);
 
-  const addItem = (product, quantity = 1, options = { openDrawer: true }) => {
+  const addItem = (product, quantity = 1, options = {}) => {
+    const activeVariations = (product?.variations || []).filter((variation) => variation.isActive !== false);
+    if (activeVariations.length && !options?.variation?._id) return false;
     setItems((prev) => {
       const id = product._id || product.productId || product.slug;
-      const idx = prev.findIndex((i) => i.productId === id);
-      const image =
+      const variation = options?.variation || null;
+      const variationId = variation?._id ? String(variation._id) : null;
+      const cartKey = `${id}::${variationId || 'base'}`;
+      const idx = prev.findIndex((i) => getCartItemKey(i) === cartKey);
+      const image = variation?.image ||
         product.image ||
         product.images?.find((img) => img.isMain)?.url ||
         product.images?.[0]?.url ||
@@ -109,23 +119,37 @@ export function CartProvider({ children }) {
 
       if (idx >= 0) {
         const next = [...prev];
-        next[idx] = { ...next[idx], quantity: next[idx].quantity + quantity };
+        const maxQuantity = variation && product.trackStock !== false ? Number(variation.stock) : Infinity;
+        next[idx] = { ...next[idx], quantity: Math.min(next[idx].quantity + quantity, maxQuantity) };
         return next;
       }
+
+      const maxQuantity = variation && product.trackStock !== false ? Number(variation.stock) : Infinity;
+      const safeQuantity = Math.min(quantity, maxQuantity);
+      if (safeQuantity < 1) return prev;
 
       return [
         ...prev,
         {
           productId: id,
+          cartKey,
+          ...(variationId ? {
+            variationId,
+            variationLabel: options.variationLabel || [variation.name, variation.attributes?.color, variation.attributes?.width].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · '),
+            variationName: variation.name || '',
+            variationColor: variation.attributes?.color || '',
+            variationWidth: variation.attributes?.width || '',
+            variantStock: product.trackStock === false ? null : variation.stock,
+          } : {}),
           slug: product.slug,
           title: product.title,
           size: product.size || '3 cm',
-          price: product.price,
+          price: variation ? variation.price : product.price,
           unit: product.unit || 'Meter',
           rating: product.rating || 4.8,
           reviewCount: product.reviewCount || 64,
           image,
-          quantity,
+          quantity: safeQuantity,
         },
       ];
     });
@@ -140,11 +164,11 @@ export function CartProvider({ children }) {
       removeItem(productId);
       return;
     }
-    setItems((prev) => prev.map((i) => (i.productId === productId ? { ...i, quantity } : i)));
+    setItems((prev) => prev.map((i) => (getCartItemKey(i) === productId || (!i.variationId && i.productId === productId) ? { ...i, quantity } : i)));
   };
 
   const removeItem = (productId) => {
-    setItems((prev) => prev.filter((i) => i.productId !== productId));
+    setItems((prev) => prev.filter((i) => getCartItemKey(i) !== productId && (i.variationId || i.productId !== productId)));
   };
 
   const clearCart = () => {

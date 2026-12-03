@@ -40,6 +40,7 @@ export function actorOrNull(id) {
  */
 export function buildMovement({
   product,
+  variationId = null,
   delta,
   previousStock,
   newStock,
@@ -66,6 +67,7 @@ export function buildMovement({
   if (text.length > 200) throw new StockLedgerError('Stock movement reason is too long');
   return {
     product,
+    ...(variationId ? { variationId } : {}),
     delta,
     previousStock,
     newStock,
@@ -202,6 +204,24 @@ export function productEditRollback(existing, update) {
 
 /** Mongo update that restores a snapshot and drops the crash marker. */
 export function rollbackUpdate(rollback) {
+  if (rollback?.variationId) {
+    return [{
+      $set: {
+        variations: {
+          $map: {
+            input: { $ifNull: ['$variations', []] },
+            as: 'variation',
+            in: { $cond: [
+              { $eq: ['$$variation._id', rollback.variationId] },
+              { $mergeObjects: ['$$variation', { stock: { $add: [{ $ifNull: ['$$variation.stock', 0] }, -rollback.delta] } }] },
+              '$$variation',
+            ] },
+          },
+        },
+        pendingStockLedger: '$$REMOVE',
+      },
+    }];
+  }
   const update = { $unset: { ...(rollback?.unset || {}), pendingStockLedger: '' } };
   if (rollback?.set && Object.keys(rollback.set).length) update.$set = rollback.set;
   return update;
@@ -318,6 +338,7 @@ export function toMovementItem(doc) {
   return {
     _id: doc._id,
     product,
+    variationId: doc.variationId ?? null,
     delta: doc.delta,
     previousStock: doc.previousStock,
     newStock: doc.newStock,
@@ -328,7 +349,50 @@ export function toMovementItem(doc) {
   };
 }
 
-export function markedStockChange({ delta, movement, rollback }) {
+export function markedStockChange({ delta, movement, rollback, variationId = null }) {
+  if (variationId) {
+    const selected = {
+      $first: {
+        $filter: {
+          input: { $ifNull: ['$variations', []] },
+          as: 'variation',
+          cond: { $eq: ['$$variation._id', variationId] },
+        },
+      },
+    };
+    const previousStock = { $let: { vars: { selected }, in: { $ifNull: ['$$selected.stock', 0] } } };
+    return [{
+      $set: {
+        variations: {
+          $map: {
+            input: { $ifNull: ['$variations', []] },
+            as: 'variation',
+            in: { $cond: [
+              { $eq: ['$$variation._id', variationId] },
+              { $mergeObjects: ['$$variation', { stock: { $add: [{ $ifNull: ['$$variation.stock', 0] }, delta] } }] },
+              '$$variation',
+            ] },
+          },
+        },
+        pendingStockLedger: {
+          idempotencyKey: movement.idempotencyKey,
+          phase: 'open',
+          movement: {
+            delta,
+            previousStock,
+            newStock: { $add: [previousStock, delta] },
+            variationId,
+            reason: movement.reason,
+            actorId: movement.actorId || null,
+            source: movement.source,
+            idempotencyKey: movement.idempotencyKey,
+            timestamp: movement.timestamp || new Date(),
+          },
+          rollback: { variationId, delta },
+        },
+      },
+    }];
+  }
   return [{
     $set: {
       stock: { $add: [{ $ifNull: ['$stock', 0] }, delta] },
@@ -352,10 +416,14 @@ export function markedStockChange({ delta, movement, rollback }) {
 }
 
 async function reserveAccepted(idempotencyKey) {
-  const [, scopeId, productId] = idempotencyKey.split(':');
+  const parts = idempotencyKey.split(':');
+  const [, scopeId, productId] = parts;
+  const hasVariantPart = parts.length >= 5;
+  const variationId = hasVariantPart && parts[3] !== 'base' ? parts[3] : null;
   if (!mongoose.isValidObjectId(scopeId)) return false;
   const hold = await PendingStockHold.findById(scopeId).select('lines').lean();
-  if (hold) return hold.lines.some((line) => String(line.productId) === productId);
+  if (hold) return hold.lines.some((line) => String(line.productId) === productId
+    && (!hasVariantPart || String(line.variationId || 'base') === (variationId || 'base')));
   return Boolean(await Order.exists({ _id: scopeId }));
 }
 

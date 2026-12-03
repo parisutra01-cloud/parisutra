@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { useCart } from '../context/CartContext.jsx';
+import { getCartItemKey, useCart } from '../context/CartContext.jsx';
 import { formatPrice } from '../utils/format.js';
 import PageHero from '../components/PageHero.jsx';
 import CouponApply from '../components/CouponApply.jsx';
@@ -114,7 +114,7 @@ export default function CheckoutPage() {
   const payloadBase = () => {
     const shippingAddress = getShippingAddress();
     return {
-      items: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+      items: items.map((i) => ({ productId: i.productId, ...(i.variationId ? { variationId: i.variationId } : {}), quantity: i.quantity })),
       shippingAddress,
       customerName: user.name,
       customerEmail: user.email,
@@ -428,8 +428,8 @@ export default function CheckoutPage() {
           <h2 className="font-serif text-xl text-maroon">Order Summary</h2>
           <ul className="mt-4 space-y-2 text-sm">
             {items.map((i) => (
-              <li key={i.productId} className="flex justify-between gap-2">
-                <span className="truncate">{i.title} × {i.quantity}</span>
+              <li key={getCartItemKey(i)} className="flex justify-between gap-2">
+                <span className="truncate">{i.title}{i.variationLabel ? ` · ${i.variationLabel}` : ''} × {i.quantity}</span>
                 <span>{formatPrice(i.price * i.quantity)}</span>
               </li>
             ))}

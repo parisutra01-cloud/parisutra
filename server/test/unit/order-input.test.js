@@ -47,9 +47,18 @@ test('UNIT-OI-05 cart structure: non-array, empty, null/array lines, bad ids, op
   rejects(() => parseCartItems([{ productId: A, quantity: 1, extra: { $where: '1' } }]), /nested/);
 });
 
-test('UNIT-OI-06 variation lines are rejected explicitly; blank variation fields are ignored', () => {
-  rejects(() => parseCartItems([{ productId: A, quantity: 1, variationId: B }]), /variations/);
-  rejects(() => parseCartItems([{ productId: A, quantity: 1, variationLabel: 'Red' }]), /variations/);
+test('UNIT-OI-06 variation ids are validated and same-product variants stay separate', () => {
+  const C = '64b7f0c2a1b2c3d4e5f6071a';
+  assert.deepEqual(parseCartItems([
+    { productId: A, variationId: B, quantity: 2 },
+    { productId: A, variationId: B, quantity: 1 },
+    { productId: A, variationId: C, quantity: 1 },
+  ]), [
+    { productId: A, variationId: B, quantity: 3 },
+    { productId: A, variationId: C, quantity: 1 },
+  ]);
+  rejects(() => parseCartItems([{ productId: A, quantity: 1, variationId: 'invalid' }]), /variation id/);
+  rejects(() => parseCartItems([{ productId: A, quantity: 1, variationLabel: 'Red' }]), /server-generated/);
   assert.equal(parseCartItems([{ productId: A, quantity: 1, variationId: null, variationLabel: '' }]).length, 1);
 });
 

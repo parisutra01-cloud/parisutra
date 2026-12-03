@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useStoreSettings } from '../../context/StoreSettingsContext.jsx';
 
 const HELP_TOPICS = [
   {
@@ -201,16 +202,23 @@ const HELP_RESOURCES = [
 ];
 
 export default function HelpPage() {
+  const storeSettings = useStoreSettings();
   const [searchQuery, setSearchQuery] = useState('');
   const [openFaq, setOpenFaq] = useState(null);
+  const supportEmail = storeSettings.supportEmail ?? '';
+  const supportPhone = storeSettings.supportPhone ?? '';
+  const phoneDigits = supportPhone.replace(/\D/g, '');
+  const faqs = FAQS.map((item) => item.q === 'How do I contact customer support?'
+    ? { ...item, a: `You can reach us by email${supportEmail ? ` at ${supportEmail}` : ''}${supportPhone ? ` or phone at ${supportPhone}` : ''}.` }
+    : item);
 
   const filteredFaqs = searchQuery.trim()
-    ? FAQS.filter(
+    ? faqs.filter(
         (item) =>
           item.q.toLowerCase().includes(searchQuery.toLowerCase()) ||
           item.a.toLowerCase().includes(searchQuery.toLowerCase())
       )
-    : FAQS;
+    : faqs;
 
   return (
     <div className="space-y-7">
@@ -388,10 +396,11 @@ export default function HelpPage() {
                   </div>
                 </div>
                 <a
-                  href="mailto:support@parisutra.in"
+                  href={supportEmail ? `mailto:${supportEmail}` : undefined}
+                  aria-disabled={!supportEmail}
                   className="shrink-0 rounded-lg border border-[#B06A70]/60 bg-white px-2.5 py-1.5 text-[10px] font-semibold text-[#7A1C24] transition hover:bg-[#7A1C24] hover:text-white"
                 >
-                  support@parisutra.in
+                  {supportEmail || 'Not configured'}
                 </a>
               </div>
 
@@ -409,10 +418,11 @@ export default function HelpPage() {
                   </div>
                 </div>
                 <a
-                  href="tel:+919876543210"
+                  href={phoneDigits ? `tel:${phoneDigits}` : undefined}
+                  aria-disabled={!phoneDigits}
                   className="shrink-0 rounded-lg border border-[#B06A70]/60 bg-white px-2.5 py-1.5 text-[10px] font-semibold text-[#7A1C24] transition hover:bg-[#7A1C24] hover:text-white"
                 >
-                  +91 98765 43210
+                  {supportPhone || 'Not configured'}
                 </a>
               </div>
 
@@ -430,7 +440,8 @@ export default function HelpPage() {
                   </div>
                 </div>
                 <a
-                  href="https://wa.me/919876543210"
+                  href={phoneDigits ? `https://wa.me/${phoneDigits}` : undefined}
+                  aria-disabled={!phoneDigits}
                   target="_blank"
                   rel="noreferrer"
                   className="shrink-0 rounded-lg border border-[#B06A70]/60 bg-white px-2.5 py-1.5 text-[10px] font-semibold text-[#7A1C24] transition hover:bg-[#7A1C24] hover:text-white"

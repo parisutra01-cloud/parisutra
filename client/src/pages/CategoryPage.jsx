@@ -4,6 +4,7 @@ import { api } from '../api/client.js';
 import { useCart } from '../context/CartContext.jsx';
 import CategoryFilters from '../components/CategoryFilters.jsx';
 import ProductGrid from '../components/ProductGrid.jsx';
+import ProductCartAction from '../components/ProductCartAction.jsx';
 import HomeTrustStrip from '../components/home/HomeTrustStrip.jsx';
 import { categoryPageContent } from '../data/categoryPages.js';
 import { EMBELLISHMENTS_PRODUCTS, EMBELLISHMENT_FILTER_CONFIG } from '../data/embellishmentsData.js';
@@ -528,9 +529,9 @@ function EmbellishmentProductCard({ product }) {
           </div>
           <span className="text-[10px] text-neutral-500">({rating})</span>
         </div>
-        <button
-          type="button"
-          onClick={() => addItem(product, 1)}
+        <ProductCartAction
+          product={product}
+          addItem={addItem}
           className="btn-primary mt-2.5 inline-flex w-full items-center justify-center gap-1.5 py-1.5 text-[11px] sm:py-2"
         >
           <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -539,7 +540,7 @@ function EmbellishmentProductCard({ product }) {
             <path d="M16 10a4 4 0 0 1-8 0" />
           </svg>
           Add to Cart
-        </button>
+        </ProductCartAction>
       </div>
     </article>
   );
@@ -1044,9 +1045,9 @@ function LatkanProductCard({ product }) {
           </div>
           <span className="text-[10px] text-neutral-500">({rating})</span>
         </div>
-        <button
-          type="button"
-          onClick={() => addItem(product, 1)}
+        <ProductCartAction
+          product={product}
+          addItem={addItem}
           className="btn-primary mt-2.5 inline-flex w-full items-center justify-center gap-1.5 py-1.5 text-[11px] sm:py-2"
         >
           <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1055,7 +1056,7 @@ function LatkanProductCard({ product }) {
             <path d="M16 10a4 4 0 0 1-8 0" />
           </svg>
           Add to Cart
-        </button>
+        </ProductCartAction>
       </div>
     </article>
   );

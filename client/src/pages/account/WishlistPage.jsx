@@ -2,6 +2,7 @@ import { Link, NavLink } from 'react-router-dom';
 import { useWishlist } from '../../context/WishlistContext.jsx';
 import { useCart } from '../../context/CartContext.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
+import ProductCartAction from '../../components/ProductCartAction.jsx';
 
 const RECENTLY_VIEWED_WISHLIST = [
   {
@@ -186,7 +187,8 @@ export default function WishlistPage() {
     .toUpperCase();
 
   const moveAllToCart = () => {
-    products.forEach((p) => addItem(p, 1));
+    products.filter((product) => !(product.variations || []).some((variation) => variation.isActive !== false))
+      .forEach((product) => addItem(product, 1));
   };
 
   return (
@@ -360,9 +362,9 @@ export default function WishlistPage() {
                         </div>
 
                         <div className="mt-3 space-y-1.5">
-                          <button
-                            type="button"
-                            onClick={() => addItem(product, 1)}
+                          <ProductCartAction
+                            product={product}
+                            addItem={addItem}
                             className="flex w-full items-center justify-center gap-1.5 rounded bg-maroon py-2 text-xs font-medium text-white transition hover:bg-maroon-dark active:scale-[0.99]"
                           >
                             <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -371,7 +373,7 @@ export default function WishlistPage() {
                               <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
                             </svg>
                             Add to Cart
-                          </button>
+                          </ProductCartAction>
 
                           <button
                             type="button"
@@ -456,9 +458,9 @@ export default function WishlistPage() {
                     <StarRow rating={product.rating} count={product.reviewCount} />
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => addItem(product, 1)}
+                  <ProductCartAction
+                    product={product}
+                    addItem={addItem}
                     className="mt-3 flex w-full items-center justify-center gap-1.5 rounded bg-maroon py-2 text-xs font-medium text-white transition hover:bg-maroon-dark active:scale-[0.99]"
                   >
                     <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -467,7 +469,7 @@ export default function WishlistPage() {
                       <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
                     </svg>
                     Add to Cart
-                  </button>
+                  </ProductCartAction>
                 </div>
               </article>
             );

@@ -1,4 +1,5 @@
 import ProductCard from './ProductCard.jsx';
+import Reveal from './motion/Reveal.jsx';
 
 export default function ProductGrid({
   products,
@@ -19,8 +20,10 @@ export default function ProductGrid({
 
   return (
     <div className={`grid gap-4 md:gap-5 ${colClass}`}>
-      {products.map((p) => (
-        <ProductCard key={p._id} product={p} variant={variant} />
+      {products.map((p, i) => (
+        <Reveal key={p._id} delay={Math.min(i, 7) * 55} variant="up" className="h-full">
+          <ProductCard product={p} variant={variant} />
+        </Reveal>
       ))}
     </div>
   );

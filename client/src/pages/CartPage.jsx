@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useCart } from '../context/CartContext.jsx';
+import { getCartItemKey, useCart } from '../context/CartContext.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useWishlist } from '../context/WishlistContext.jsx';
 import CouponApply from '../components/CouponApply.jsx';
@@ -112,17 +112,18 @@ export default function CartPage() {
   const navigate = useNavigate();
 
   // Keep track of selected items (all selected by default)
-  const [selectedIds, setSelectedIds] = useState(() => new Set(items.map((i) => i.productId)));
+  const [selectedIds, setSelectedIds] = useState(() => new Set(items.map(getCartItemKey)));
 
   useEffect(() => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
       for (const item of items) {
-        if (!next.has(item.productId)) next.add(item.productId);
+        const key = getCartItemKey(item);
+        if (!next.has(key)) next.add(key);
       }
       // Remove stale IDs
       for (const id of [...next]) {
-        if (!items.some((i) => i.productId === id)) next.delete(id);
+        if (!items.some((i) => getCartItemKey(i) === id)) next.delete(id);
       }
       return next;
     });
@@ -134,7 +135,7 @@ export default function CartPage() {
     if (allSelected) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(items.map((i) => i.productId)));
+      setSelectedIds(new Set(items.map(getCartItemKey)));
     }
   };
 
@@ -149,12 +150,12 @@ export default function CartPage() {
 
   const removeSelected = () => {
     if (!selectedIds.size) return;
-    setItems((prev) => prev.filter((i) => !selectedIds.has(i.productId)));
+    setItems((prev) => prev.filter((i) => !selectedIds.has(getCartItemKey(i))));
     setSelectedIds(new Set());
   };
 
   const selectedItems = useMemo(
-    () => items.filter((i) => selectedIds.has(i.productId)),
+    () => items.filter((i) => selectedIds.has(getCartItemKey(i))),
     [items, selectedIds]
   );
 
@@ -280,21 +281,22 @@ export default function CartPage() {
                 {/* Cart Item Rows */}
                 <div className="divide-y divide-neutral-200/70">
                   {items.map((item) => {
-                    const checked = selectedIds.has(item.productId);
+                    const itemKey = getCartItemKey(item);
+                    const checked = selectedIds.has(itemKey);
                     const unitStr = item.unit
                       ? item.unit.charAt(0).toUpperCase() + item.unit.slice(1)
                       : 'Meter';
 
                     return (
                       <div
-                        key={item.productId}
+                        key={itemKey}
                         className="grid grid-cols-[auto_88px_1fr] items-center gap-4 py-5 sm:grid-cols-[auto_96px_1fr_auto_auto]"
                       >
                         {/* Checkbox */}
                         <input
                           type="checkbox"
                           checked={checked}
-                          onChange={() => toggleSelectOne(item.productId)}
+                          onChange={() => toggleSelectOne(itemKey)}
                           aria-label={`Select ${item.title}`}
                           className="h-4 w-4 cursor-pointer rounded border-neutral-300 accent-maroon"
                         />
@@ -322,6 +324,7 @@ export default function CartPage() {
                           <p className="mt-0.5 text-xs text-neutral-500">
                             ({item.size || '3 cm'})
                           </p>
+                          {item.variationLabel && <p className="mt-0.5 text-xs text-neutral-600">Option: {item.variationLabel}</p>}
                           <p className="mt-1 text-xs font-bold text-maroon sm:text-sm">
                             ₹{item.price} / {unitStr}
                           </p>
@@ -333,7 +336,7 @@ export default function CartPage() {
                           <div className="flex items-center rounded border border-neutral-300 bg-white">
                             <button
                               type="button"
-                              onClick={() => updateQuantity(item.productId, item.quantity - 1)}
+                              onClick={() => updateQuantity(itemKey, item.quantity - 1)}
                               aria-label="Decrease quantity"
                               className="px-2.5 py-1 text-sm text-neutral-600 transition hover:bg-neutral-100 hover:text-maroon"
                             >
@@ -344,9 +347,10 @@ export default function CartPage() {
                             </span>
                             <button
                               type="button"
-                              onClick={() => updateQuantity(item.productId, item.quantity + 1)}
+                              onClick={() => updateQuantity(itemKey, item.quantity + 1)}
+                              disabled={item.variantStock != null && Number.isFinite(Number(item.variantStock)) && item.variationId && item.quantity >= Number(item.variantStock)}
                               aria-label="Increase quantity"
-                              className="px-2.5 py-1 text-sm text-neutral-600 transition hover:bg-neutral-100 hover:text-maroon"
+                              className="px-2.5 py-1 text-sm text-neutral-600 transition hover:bg-neutral-100 hover:text-maroon disabled:cursor-not-allowed disabled:opacity-40"
                             >
                               +
                             </button>
@@ -361,7 +365,7 @@ export default function CartPage() {
                           </span>
                           <button
                             type="button"
-                            onClick={() => removeItem(item.productId)}
+                            onClick={() => removeItem(itemKey)}
                             aria-label={`Remove ${item.title}`}
                             className="p-1 text-neutral-400 transition hover:text-maroon"
                           >

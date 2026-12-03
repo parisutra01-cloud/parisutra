@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api/client.js';
+import { useLocation } from 'react-router-dom';
 
 const STATUSES = ['new', 'contacted', 'quoted', 'closed'];
 
 export default function AdminWholesalePage() {
+  const { pathname } = useLocation();
+  const isApplications = pathname.endsWith('/applications');
   const [enquiries, setEnquiries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -55,7 +58,7 @@ export default function AdminWholesalePage() {
 
   return (
     <div>
-      <h2 className="font-serif text-2xl text-maroon">Wholesale enquiries</h2>
+      <h2 className="font-serif text-2xl text-maroon">Wholesale {isApplications ? 'applications' : 'enquiries'}</h2>
       {loading && <p role="status" data-testid="enquiries-loading" className="mt-6 text-sm text-neutral-500">Loading enquiries…</p>}
       {error && (
         <div role="alert" data-testid="enquiries-error" className="mt-6 max-w-xl rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">

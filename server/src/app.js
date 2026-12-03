@@ -17,6 +17,8 @@ import couponRoutes from './routes/coupons.js';
 import wholesaleRoutes from './routes/wholesale.js';
 import uploadRoutes from './routes/uploads.js';
 import reviewRoutes from './routes/reviews.js';
+import customerGroupRoutes from './routes/customerGroups.js';
+import reportRoutes from './routes/reports.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
 const app = express();
@@ -86,6 +88,8 @@ app.use('/api/coupons', couponRoutes);
 app.use('/api/wholesale', wholesaleRoutes);
 app.use('/api/uploads', uploadRoutes);
 app.use('/api/reviews', reviewRoutes);
+app.use('/api/customer-groups', customerGroupRoutes);
+app.use('/api/reports', reportRoutes);
 app.use('/api/products/:productId/reviews', reviewRoutes);
 
 app.use('/api', notFoundHandler);

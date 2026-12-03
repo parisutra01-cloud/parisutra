@@ -1,9 +1,9 @@
 # Parisutra E-commerce QA and Production Readiness Audit
 
-**Audit date:** 26 November 2026  
-**Scope:** Current working tree, including pre-existing uncommitted changes and the remediation performed after the audit was authorized.  
-**Verdict:** **NOT READY FOR PRODUCTION**  
-**Evidence confidence:** High for the automated suites listed below and the focused admin pages they exercise; low for unvisited screens, external services, deployment behavior and production-scale performance.
+**Latest audit:** 29 November 2026 — see section 17 for current scope, results and score. Sections 1–16 are the historical 26 November snapshot; section 17 supersedes conflicts.
+**Current verdict:** **NOT READY FOR PRODUCTION**
+**Current score:** **56/100**, based on tests re-run on 29 November and remaining evidence gaps.
+**Audit mode:** Read-only application audit; no source fixes, commits or pushes were made.
 
 ## 1. Executive summary
 
@@ -426,3 +426,205 @@ The two API skips and five regression skips are documented payment/checkout excl
 ### Readiness score
 
 The previous **60/100** score is superseded and should not be used as the current score. I have not assigned a replacement numeric score because the verified online-payment lifecycle, live integrations, deployment configuration, monitoring, and restore readiness remain unverified.
+## 17. Current read-only follow-up audit — 29 November 2026
+
+**This section supersedes conflicting counts and findings in sections 1–16, which describe the 26 November snapshot.** The current branch is `main` at `b932de2`. No application source was modified during this audit; the working tree was already dirty at the start and those changes were preserved. Only this audit report is being updated. No commit or push was made.
+
+### Executive result
+
+**Verdict: NOT READY FOR PRODUCTION. Current evidence-based score: 58/100.** The supported online-payment lifecycle remains unverified under the explicit owner exclusion. The frontend build and most selected isolated test suites pass, but the browser suite has one failing route expectation and several newly implemented admin features lack direct integration coverage. No P0 vulnerability was confirmed in this scoped audit.
+
+### Test environment and safety
+
+- Used the repository harness, which starts throwaway MongoDB test databases on loopback and launches the API with a fresh test-only environment. `MONGODB_TEST_URI` was unset, so the harness spawned temporary local databases; production `.env` files were not loaded into those processes. MongoDB binary was available.
+- Browser tests intercept non-local browser requests; upload coverage uses local mocks. No external services, real email/SMS, production database, or payment provider was contacted. Razorpay prepare/verify flows and COD suites were not run.
+- A default sandbox run initially failed at local `listen` with EPERM. The suites were rerun under the approved loopback test permission; those earlier EPERM attempts are environment-blocked attempts, not application failures.
+- Production build passed with Vite 6.4.5 and runner config loader; output was written to `/private/tmp/parisutra-audit-build`.
+
+### Executed test results
+
+| Suite | Discovered | Passed | Failed | Skipped | Notes |
+|---|---:|---:|---:|---:|---|
+| Unit | 294 | 294 | 0 | 0 | All pass with local loopback permission. |
+| API (selected payment-independent files) | 301 | 299 | 0 | 2 | COD payment and stock reservation files were excluded; two in-suite cases skip checkout-dependent behavior. |
+| Regression (excluding order regression file) | 61 | 58 | 0 | 3 | Skips are checkout/payment-dependent. |
+| Browser E2E | 135 | 134 | 1 | 0 | One stale expectation fails; details below. |
+| **Executed total** | **791** | **785** | **1** | **5** | Excluded test files/cases are not counted as executed. |
+
+The API tests cover broad auth, authorization, inventory, product/category, CMS, contact, upload mocks, and admin order behavior. They do **not** test all 120 route declarations or all negative/concurrency scenarios. The regression order file and the COD/stock-reservation API files were excluded to honor the owner’s no-payment/no-COD instruction.
+
+### Confirmed current failure
+
+**AUD-01 — stale admin routing test expectation (P2, CI reliability).** The browser test `NAV-08 mock admin routes are disabled and real wholesale enquiries remain available` expects `/admin/wholesale/customers` to show an unavailable screen. The current router maps it to the new persisted wholesale workspace page. The page is now available, so the expectation is stale relative to the current implementation; test run: expected unavailable text, observed false, at `client/test/admin-routing.e2e.test.js:110`. This leaves the E2E suite red. No test or product code was changed during this audit.
+
+**AUD-02 — public catalog exposes exact stock counts (P2, business-sensitive data exposure).** Reproduced against the isolated local test database with a synthetic product whose stock was 10: `GET /api/wholesale/catalog/public` returned HTTP 200 and included `stock: 10` without authentication. The response did not include the synthetic SKU. The selected product fields in `server/src/routes/wholesale.js:255` explicitly include `stock`, and the handler spreads the populated product into the public response at lines 257–260. Expected for this audit: public catalog omits internal exact inventory unless the store intentionally chooses to publish it. Actual: exact stock count is public. This is a confirmed response behavior; whether the business intends it is not established. Impact may include disclosing inventory levels to competitors or enabling stock-targeted abuse. Recommended review: publish only an availability indicator unless exact quantities are an intentional storefront feature. This audit did not change the route.
+
+### Current source inventory and coverage
+
+- **120** direct Express route-handler declarations across 13 routers; 14 router mount statements including the nested product-review alias; health endpoints are also registered directly in `server/src/app.js`. The current route list is below. It is a source inventory, not a claim of complete request-matrix coverage.
+- **51** admin React route declarations and **76** total React route declarations. Deep-link/routing E2E coverage exercises route loading, but not every page’s controls or backend persistence.
+- **25** Mongoose model files. Model schemas were read selectively; exhaustive index/relationship/transaction verification was not completed.
+- Four integration families: MongoDB, Cloudinary, Firebase/Google sign-in, and Razorpay. Razorpay workflows are explicitly excluded and remain unverified.
+
+#### Admin functionality snapshot
+
+Focused browser tests exercise dashboard, product/category/inventory management, order list/detail/status actions, banners, contact-message reliability, responsive navigation, and admin session/routing. Not directly verified end to end in this run: Coupons, FAQ/blog/announcement/homepage content editors, Media Library against real storage, Store Settings, Design Images, and the new Wholesale workspace workflows. Public CMS/contact and some admin API contracts do have isolated tests.
+
+Currently unavailable admin routes (10):
+
+- Product variations.
+- Customer groups, email marketing, and loyalty.
+- General, sales, product, customer, and marketing reports plus report export.
+
+`/admin/products/bulk-upload` resolves to the product list rather than an actual bulk import workflow. The wholesale overview, customers, bulk orders, price lists, catalog, quotations, credit and reports now route to a persisted workspace implementation, unlike the historical report; direct workflow persistence and recovery tests are still needed. The stale NAV-08 assertion should be updated only in a future remediation phase.
+
+### Updated readiness score
+
+| Category | Score | Evidence-based rationale |
+|---|---:|---|
+| Backend/API functionality | 16/20 | 299 selected isolated API checks passed; route-by-route completeness and the newly added wholesale/CMS endpoints are not fully tested. |
+| Customer workflows | 7/15 | Auth, profile, wishlist, tracking and order administration have coverage; customer checkout is intentionally fail-closed without verified online payment. |
+| Admin functionality | 12/20 | Several important pages have browser tests; 10 unavailable routes and newly added wholesale/settings/design-image workflows remain incomplete or unverified. One E2E expectation is stale and fails CI. |
+| Security | 9/15 | Current-role admin checks, throttling, CORS, validation and error handling pass; exact wholesale stock is publicly returned, and exhaustive XSS/IDOR or live upload review was not done. |
+| Database integrity | 7/10 | Isolated replica-set tests verify stock transitions and selected persistence; model-wide indexes/references and new wholesale transactions are not fully verified. |
+| Integration reliability | 1/10 | Cloudinary is mocked, Firebase configuration is absent in test, and Razorpay is excluded. |
+| Performance | 2/5 | No performance benchmark was repeated in this follow-up; prior local figures are historical evidence only, not production capacity. |
+| Deployment readiness | 2/5 | Client build passes; production environment, monitoring, backup/restore and live service config are not verified. |
+| **Total** | **56/100** | A score of 100 is not supported by current evidence. |
+
+### Release blockers and next work
+
+1. Verify the supported online payment lifecycle in a separately authorized sandbox; until then do not treat real checkout as production-ready. COD remains disabled.
+2. Reconcile the failing NAV-08 test with the now-available wholesale workspace and add API/browser tests for wholesale records, quote conversion, catalog prices, and partial-write recovery.
+3. Add integration coverage for the new Store Settings and Design Images endpoints and their storefront reflection after reload.
+4. Finish or keep disabled the 10 unavailable admin routes and implement a real product bulk import before labeling it available.
+5. Complete full route-level auth/input/ownership checks, verify production configuration and backup/restore, and rerun the build plus all allowed regression/E2E suites.
+
+### Current complete direct-route inventory
+
+The old inventory above had 103 entries and is historical. This source-derived list supersedes it. Access is inferred from route middleware; **Partial** means the corresponding API area has selected suite coverage, not that every scenario passed. **Not directly tested** marks the newly added settings/design image/wholesale operations without focused API tests in this run.
+
+| Method | Endpoint | Source | Access | Test coverage |
+|---|---|---|---|---|
+| GET | `/api/payments/config` | payments.js:10 | Public | Partial; isolated API tests |
+| POST | `/api/payments/razorpay/prepare` | payments.js:17 | User | Partial; isolated API tests |
+| POST | `/api/payments/razorpay/verify` | payments.js:72 | User | Partial; isolated API tests |
+| GET | `/api/users/profile` | users.js:22 | User | Partial; isolated API tests |
+| PATCH | `/api/users/profile` | users.js:28 | User | Partial; isolated API tests |
+| PATCH | `/api/users/password` | users.js:39 | User | Partial; isolated API tests |
+| PATCH | `/api/users/notifications` | users.js:53 | User | Partial; isolated API tests |
+| POST | `/api/users/addresses` | users.js:65 | User | Partial; isolated API tests |
+| PUT | `/api/users/addresses/:addressId` | users.js:80 | User | Partial; isolated API tests |
+| DELETE | `/api/users/addresses/:addressId` | users.js:96 | User | Partial; isolated API tests |
+| GET | `/api/users/wishlist` | users.js:109 | User | Partial; isolated API tests |
+| POST | `/api/users/wishlist/:productId` | users.js:118 | User | Partial; isolated API tests |
+| DELETE | `/api/users/wishlist/:productId` | users.js:130 | User | Partial; isolated API tests |
+| PUT | `/api/users/wishlist/sync` | users.js:137 | User | Partial; isolated API tests |
+| GET | `/api/users/` | users.js:154 | Admin | Partial; isolated API tests |
+| GET | `/api/users/:id` | users.js:162 | Admin | Partial; isolated API tests |
+| PATCH | `/api/users/:id` | users.js:170 | Admin | Partial; isolated API tests |
+| POST | `/api/contact/` | contact.js:15 | Public | Partial; isolated API tests |
+| GET | `/api/contact/` | contact.js:27 | Admin | Partial; isolated API tests |
+| PATCH | `/api/contact/:id` | contact.js:37 | Admin | Partial; isolated API tests |
+| DELETE | `/api/contact/:id` | contact.js:54 | Admin | Partial; isolated API tests |
+| POST | `/api/returns/` | returns.js:19 | User | Partial; isolated API tests |
+| GET | `/api/returns/mine` | returns.js:30 | User | Partial; isolated API tests |
+| GET | `/api/returns/` | returns.js:40 | Admin | Partial; isolated API tests |
+| PATCH | `/api/returns/:id` | returns.js:63 | Admin | Partial; isolated API tests |
+| POST | `/api/wholesale/enquiries` | wholesale.js:105 | Public | Partial; isolated API tests |
+| GET | `/api/wholesale/enquiries` | wholesale.js:115 | Admin | Partial; isolated API tests |
+| PATCH | `/api/wholesale/enquiries/:id/status` | wholesale.js:120 | Admin | Partial; isolated API tests |
+| GET | `/api/wholesale/stats` | wholesale.js:134 | Admin | Not directly tested |
+| GET | `/api/wholesale/customers` | wholesale.js:156 | Admin | Not directly tested |
+| GET | `/api/wholesale/records` | wholesale.js:181 | Admin | Not directly tested |
+| POST | `/api/wholesale/records` | wholesale.js:188 | Admin | Not directly tested |
+| PATCH | `/api/wholesale/records/:id/status` | wholesale.js:198 | Admin | Not directly tested |
+| DELETE | `/api/wholesale/records/:id` | wholesale.js:234 | Admin | Not directly tested |
+| GET | `/api/wholesale/catalog` | wholesale.js:241 | Admin | Not directly tested |
+| GET | `/api/wholesale/catalog/public` | wholesale.js:253 | Public | Not directly tested |
+| PUT | `/api/wholesale/catalog/:productId` | wholesale.js:264 | Admin | Not directly tested |
+| POST | `/api/coupons/validate` | coupons.js:28 | Optional user | Partial; isolated API tests |
+| GET | `/api/coupons/` | coupons.js:51 | Admin | Partial; isolated API tests |
+| POST | `/api/coupons/` | coupons.js:69 | Admin | Partial; isolated API tests |
+| PATCH | `/api/coupons/:id` | coupons.js:81 | Admin | Partial; isolated API tests |
+| DELETE | `/api/coupons/:id` | coupons.js:95 | Admin | Partial; isolated API tests |
+| GET | `/api/reviews/product/:idOrSlug` | reviews.js:18 | Public | Partial; isolated API tests |
+| GET | `/api/reviews/product/:idOrSlug/can-review` | reviews.js:32 | Public | Partial; isolated API tests |
+| GET | `/api/reviews/` | reviews.js:47 | Public | Partial; isolated API tests |
+| POST | `/api/reviews/product/:idOrSlug` | reviews.js:64 | Optional user | Partial; isolated API tests |
+| POST | `/api/reviews/` | reviews.js:94 | Optional user | Partial; isolated API tests |
+| GET | `/api/reviews/admin` | reviews.js:127 | Admin | Partial; isolated API tests |
+| PATCH | `/api/reviews/admin/:id/status` | reviews.js:140 | Admin | Partial; isolated API tests |
+| POST | `/api/reviews/admin/:id/reply` | reviews.js:171 | Admin | Partial; isolated API tests |
+| DELETE | `/api/reviews/admin/:id` | reviews.js:204 | Admin | Partial; isolated API tests |
+| POST | `/api/orders/` | orders.js:36 | User | Partial; isolated API tests |
+| GET | `/api/orders/track` | orders.js:44 | Public | Partial; isolated API tests |
+| GET | `/api/orders/my` | orders.js:57 | User | Partial; isolated API tests |
+| GET | `/api/orders/my/:id` | orders.js:70 | User | Partial; isolated API tests |
+| PATCH | `/api/orders/my/:id/cancel` | orders.js:78 | User | Partial; isolated API tests |
+| GET | `/api/orders/` | orders.js:91 | Admin | Partial; isolated API tests |
+| GET | `/api/orders/stats` | orders.js:112 | Admin | Partial; isolated API tests |
+| GET | `/api/orders/:id` | orders.js:136 | Admin | Partial; isolated API tests |
+| POST | `/api/orders/:id/payment/cod` | orders.js:148 | Admin | Partial; isolated API tests |
+| PATCH | `/api/orders/:id/status` | orders.js:152 | Admin | Partial; isolated API tests |
+| GET | `/api/cms/public/homepage` | cms.js:27 | Public | Partial; isolated API tests |
+| GET | `/api/cms/public/announcements` | cms.js:52 | Public | Partial; isolated API tests |
+| GET | `/api/cms/public/faqs` | cms.js:57 | Public | Partial; isolated API tests |
+| GET | `/api/cms/public/blogs` | cms.js:62 | Public | Partial; isolated API tests |
+| GET | `/api/cms/public/blogs/:slug` | cms.js:67 | Public | Partial; isolated API tests |
+| GET | `/api/cms/public/settings` | cms.js:73 | Public | Not directly tested |
+| GET | `/api/cms/public/design-images` | cms.js:79 | Public | Not directly tested |
+| GET | `/api/cms/design-images` | cms.js:97 | Admin | Not directly tested |
+| PUT | `/api/cms/design-images` | cms.js:102 | Admin | Not directly tested |
+| DELETE | `/api/cms/design-images/:id` | cms.js:115 | Admin | Partial; isolated API tests |
+| GET | `/api/cms/settings` | cms.js:151 | Admin | Not directly tested |
+| PUT | `/api/cms/settings` | cms.js:157 | Admin | Not directly tested |
+| GET | `/api/cms/banners` | cms.js:185 | Admin | Partial; isolated API tests |
+| POST | `/api/cms/banners` | cms.js:186 | Admin | Partial; isolated API tests |
+| PUT | `/api/cms/banners/:id` | cms.js:199 | Admin | Partial; isolated API tests |
+| DELETE | `/api/cms/banners/:id` | cms.js:226 | Admin | Partial; isolated API tests |
+| GET | `/api/cms/announcements` | cms.js:233 | Admin | Partial; isolated API tests |
+| POST | `/api/cms/announcements` | cms.js:234 | Admin | Partial; isolated API tests |
+| PUT | `/api/cms/announcements/:id` | cms.js:245 | Admin | Partial; isolated API tests |
+| DELETE | `/api/cms/announcements/:id` | cms.js:258 | Admin | Partial; isolated API tests |
+| GET | `/api/cms/faqs` | cms.js:265 | Admin | Partial; isolated API tests |
+| POST | `/api/cms/faqs` | cms.js:266 | Admin | Partial; isolated API tests |
+| PUT | `/api/cms/faqs/:id` | cms.js:277 | Admin | Partial; isolated API tests |
+| DELETE | `/api/cms/faqs/:id` | cms.js:290 | Admin | Partial; isolated API tests |
+| GET | `/api/cms/homepage-sections` | cms.js:297 | Admin | Partial; isolated API tests |
+| PUT | `/api/cms/homepage-sections/:key` | cms.js:301 | Admin | Partial; isolated API tests |
+| GET | `/api/cms/blogs` | cms.js:322 | Admin | Partial; isolated API tests |
+| POST | `/api/cms/blogs` | cms.js:323 | Admin | Partial; isolated API tests |
+| PUT | `/api/cms/blogs/:id` | cms.js:335 | Admin | Partial; isolated API tests |
+| DELETE | `/api/cms/blogs/:id` | cms.js:349 | Admin | Partial; isolated API tests |
+| GET | `/api/cms/stats` | cms.js:356 | Admin | Partial; isolated API tests |
+| POST | `/api/auth/register` | auth.js:27 | Public | Partial; isolated API tests |
+| POST | `/api/auth/login` | auth.js:58 | Public | Partial; isolated API tests |
+| POST | `/api/auth/google` | auth.js:105 | Public | Partial; isolated API tests |
+| GET | `/api/auth/me` | auth.js:148 | Public | Partial; isolated API tests |
+| GET | `/api/categories/` | categories.js:97 | Public | Partial; isolated API tests |
+| GET | `/api/categories/manage` | categories.js:106 | Admin | Partial; isolated API tests |
+| GET | `/api/categories/manage/:id` | categories.js:156 | Admin | Partial; isolated API tests |
+| POST | `/api/categories/` | categories.js:163 | Public | Partial; isolated API tests |
+| PATCH | `/api/categories/:id` | categories.js:194 | Admin | Partial; isolated API tests |
+| DELETE | `/api/categories/:id` | categories.js:235 | Admin | Partial; isolated API tests |
+| GET | `/api/categories/:slug` | categories.js:255 | Public | Partial; isolated API tests |
+| GET | `/api/uploads/config` | uploads.js:53 | Admin | Partial; isolated API tests |
+| POST | `/api/uploads/sign` | uploads.js:68 | Admin | Partial; isolated API tests |
+| GET | `/api/uploads/assets` | uploads.js:95 | Admin | Partial; isolated API tests |
+| POST | `/api/uploads/assets` | uploads.js:125 | Admin | Partial; isolated API tests |
+| DELETE | `/api/uploads/assets/:id` | uploads.js:199 | Admin | Partial; isolated API tests |
+| GET | `/api/products/` | products.js:71 | Public | Partial; isolated API tests |
+| GET | `/api/products/slug/:slug` | products.js:115 | Public | Partial; isolated API tests |
+| GET | `/api/products/manage` | products.js:189 | Admin | Partial; isolated API tests |
+| GET | `/api/products/inventory` | products.js:210 | Admin | Partial; isolated API tests |
+| GET | `/api/products/inventory/movements` | products.js:234 | Admin | Partial; isolated API tests |
+| GET | `/api/products/manage/:id` | products.js:256 | Admin | Partial; isolated API tests |
+| GET | `/api/products/:id` | products.js:264 | Public | Partial; isolated API tests |
+| POST | `/api/products/` | products.js:311 | Admin | Partial; isolated API tests |
+| PUT | `/api/products/:id` | products.js:359 | Admin | Partial; isolated API tests |
+| POST | `/api/products/:id/stock/adjust` | products.js:494 | Admin | Partial; isolated API tests |
+| POST | `/api/products/:id/stock/set` | products.js:504 | Admin | Partial; isolated API tests |
+| DELETE | `/api/products/:id` | products.js:517 | Admin | Partial; isolated API tests |
+
+The route list includes route shapes, not all request fields, validators, downstream queries, or expected response schemas. Those require a full endpoint-by-endpoint contract audit before claiming exhaustive coverage.

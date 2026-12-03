@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import Reveal from '../motion/Reveal.jsx';
 
 /* ─── Detailed Botanical Floral Branch (Matching Top Section Right Edge) ─── */
 function BotanicalBranchSvg({ className = '' }) {
@@ -300,12 +301,12 @@ function IndianMandalaMotif({ className = 'h-4 w-4' }) {
 export default function HomeManufacturingStory({ storyCtaLink = '/our-story' }) {
   return (
     <div className="bg-[#FAF4EB] py-8 sm:py-10 md:py-12">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6 md:space-y-7">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-14 md:space-y-20">
 
         {/* ═════════════════════════════════════════════════════════════ */}
         {/* 1. OUR MANUFACTURING                                         */}
         {/* ═════════════════════════════════════════════════════════════ */}
-        <div className="relative overflow-hidden rounded-lg bg-[#FAF4EB]">
+        <Reveal variant="up" className="relative overflow-hidden rounded-lg bg-[#FAF4EB]">
           <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-[1fr_1.15fr] lg:gap-8">
 
             {/* Left: 3 Side-by-Side Images */}
@@ -417,12 +418,12 @@ export default function HomeManufacturingStory({ storyCtaLink = '/our-story' }) 
             </div>
 
           </div>
-        </div>
+        </Reveal>
 
         {/* ═════════════════════════════════════════════════════════════ */}
         {/* 2. OUR BRAND STORY                                           */}
         {/* ═════════════════════════════════════════════════════════════ */}
-        <div className="relative overflow-hidden rounded-lg bg-[#FAF4EB] p-3 sm:p-4">
+        <Reveal variant="left" delay={80} className="relative overflow-hidden rounded-lg bg-[#FAF4EB] p-3 sm:p-4">
           <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-2 lg:gap-8">
 
             <div className="relative order-2 flex flex-col justify-center px-2 py-4 sm:px-4 sm:py-6 lg:order-1 lg:px-8 lg:py-8">
@@ -471,7 +472,7 @@ export default function HomeManufacturingStory({ storyCtaLink = '/our-story' }) 
             </div>
 
           </div>
-        </div>
+        </Reveal>
 
       </div>
     </div>

@@ -25,6 +25,7 @@ const userSchema = new mongoose.Schema(
     firebaseUid: { type: String, unique: true, sparse: true, index: true },
     authProvider: { type: String, enum: ['local', 'google'], default: 'local' },
     role: { type: String, enum: ['customer', 'admin'], default: 'customer' },
+    customerGroup: { type: mongoose.Schema.Types.ObjectId, ref: 'CustomerGroup', default: null, index: true },
     addresses: [addressSchema],
     wishlist: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }],
     marketingOptIn: { type: Boolean, default: false },

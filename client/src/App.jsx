@@ -36,20 +36,27 @@ const AdminProductsPage = lazy(() => import('./pages/admin/AdminProductsPage.jsx
 const AdminProductFormPage = lazy(() => import('./pages/admin/AdminProductFormPage.jsx'));
 const AdminCategoriesPage = lazy(() => import('./pages/admin/products/AdminCategoriesPage.jsx'));
 const AdminInventoryPage = lazy(() => import('./pages/admin/products/AdminInventoryPage.jsx'));
+const AdminVariationsPage = lazy(() => import('./pages/admin/products/AdminVariationsPage.jsx'));
+const AdminCustomerGroupsPage = lazy(() => import('./pages/admin/customers/AdminCustomerGroupsPage.jsx'));
+const AdminSalesReportsPage = lazy(() => import('./pages/admin/reports/AdminSalesReportsPage.jsx'));
+const AdminExportReportsPage = lazy(() => import('./pages/admin/reports/AdminExportReportsPage.jsx'));
 const AdminInventoryReportsPage = lazy(() => import('./pages/admin/reports/AdminInventoryReportsPage.jsx'));
 const AdminOrdersPage = lazy(() => import('./pages/admin/AdminOrdersPage.jsx'));
 const AdminOrderDetailPage = lazy(() => import('./pages/admin/AdminOrderDetailPage.jsx'));
 const AdminReturnsPage = lazy(() => import('./pages/admin/orders/AdminReturnsPage.jsx'));
 const AdminContentHub = lazy(() => import('./pages/admin/cms/AdminContentHub.jsx'));
 const AdminBannersPage = lazy(() => import('./pages/admin/cms/AdminBannersPage.jsx'));
+const AdminDesignImagesPage = lazy(() => import('./pages/admin/cms/AdminDesignImagesPage.jsx'));
 const AdminAnnouncementsPage = lazy(() => import('./pages/admin/cms/AdminAnnouncementsPage.jsx'));
 const AdminFaqsPage = lazy(() => import('./pages/admin/cms/AdminFaqsPage.jsx'));
 const AdminHomepagePage = lazy(() => import('./pages/admin/cms/AdminHomepagePage.jsx'));
 const AdminBlogPage = lazy(() => import('./pages/admin/cms/AdminBlogPage.jsx'));
 const AdminContactMessagesPage = lazy(() => import('./pages/admin/cms/AdminContactMessagesPage.jsx'));
 const AdminWholesalePage = lazy(() => import('./pages/admin/AdminWholesalePage.jsx'));
+const AdminWholesaleWorkspacePage = lazy(() => import('./pages/admin/wholesale/AdminWholesaleWorkspacePage.jsx'));
 const AdminMediaPage = lazy(() => import('./pages/admin/AdminMediaPage.jsx'));
 const AdminCustomersPage = lazy(() => import('./pages/admin/customers/AdminCustomersPage.jsx'));
+const AdminStoreSettingsPage = lazy(() => import('./pages/admin/AdminStoreSettingsPage.jsx'));
 const BlogListPage = lazy(() => import('./pages/BlogListPage.jsx'));
 const BlogPostPage = lazy(() => import('./pages/BlogPostPage.jsx'));
 
@@ -95,7 +102,7 @@ export default function App() {
         <Route path="products/new" element={<AdminProductFormPage />} />
         <Route path="products/:id/edit" element={<AdminProductFormPage />} />
         <Route path="products/categories" element={<AdminCategoriesPage />} />
-        <Route path="products/variations" element={<AdminFeatureUnavailablePage feature="Product variations" />} />
+        <Route path="products/variations" element={<AdminVariationsPage />} />
         <Route path="products/bulk-upload" element={<AdminProductsPage />} />
         <Route path="products/inventory" element={<AdminInventoryPage />} />
         <Route path="products/reviews" element={<AdminReviewManagementPage view="products" />} />
@@ -109,7 +116,7 @@ export default function App() {
         <Route path="orders/returns" element={<AdminReturnsPage />} />
         <Route path="orders/:id" element={<AdminOrderDetailPage />} />
         <Route path="customers" element={<AdminCustomersPage />} />
-        <Route path="customers/groups" element={<AdminFeatureUnavailablePage feature="Customer groups" />} />
+        <Route path="customers/groups" element={<AdminCustomerGroupsPage />} />
         <Route path="customers/reviews" element={<AdminReviewManagementPage view="customers" />} />
         <Route path="customers/email-marketing" element={<AdminFeatureUnavailablePage feature="Email marketing" />} />
         <Route path="customers/loyalty" element={<AdminFeatureUnavailablePage feature="Customer loyalty" />} />
@@ -117,30 +124,32 @@ export default function App() {
         <Route path="payments/reconciliation" element={<AdminPaymentReconciliationPage />} />
         <Route path="content" element={<AdminContentHub />} />
         <Route path="content/banners" element={<AdminBannersPage />} />
+        <Route path="content/design-images" element={<AdminDesignImagesPage />} />
         <Route path="content/announcements" element={<AdminAnnouncementsPage />} />
         <Route path="content/faqs" element={<AdminFaqsPage />} />
         <Route path="content/homepage" element={<AdminHomepagePage />} />
         <Route path="content/blogs" element={<AdminBlogPage />} />
         <Route path="content/messages" element={<AdminContactMessagesPage />} />
-        <Route path="wholesale" element={<AdminFeatureUnavailablePage feature="Wholesale operations" />} />
-        <Route path="wholesale/overview" element={<AdminFeatureUnavailablePage feature="Wholesale overview" />} />
+        <Route path="wholesale" element={<AdminWholesaleWorkspacePage />} />
+        <Route path="wholesale/overview" element={<AdminWholesaleWorkspacePage />} />
         <Route path="wholesale/enquiries" element={<AdminWholesalePage />} />
-        <Route path="wholesale/customers" element={<AdminFeatureUnavailablePage feature="Wholesale customers" />} />
-        <Route path="wholesale/bulk-orders" element={<AdminFeatureUnavailablePage feature="Wholesale bulk orders" />} />
-        <Route path="wholesale/price-lists" element={<AdminFeatureUnavailablePage feature="Wholesale price lists" />} />
-        <Route path="wholesale/product-catalog" element={<AdminFeatureUnavailablePage feature="Wholesale catalog" />} />
-        <Route path="wholesale/quotations" element={<AdminFeatureUnavailablePage feature="Wholesale quotations" />} />
-        <Route path="wholesale/applications" element={<AdminFeatureUnavailablePage feature="Wholesale applications" />} />
-        <Route path="wholesale/credit" element={<AdminFeatureUnavailablePage feature="Wholesale credit and payments" />} />
-        <Route path="wholesale/reports" element={<AdminFeatureUnavailablePage feature="Wholesale reports" />} />
+        <Route path="wholesale/customers" element={<AdminWholesaleWorkspacePage />} />
+        <Route path="wholesale/bulk-orders" element={<AdminWholesaleWorkspacePage />} />
+        <Route path="wholesale/price-lists" element={<AdminWholesaleWorkspacePage />} />
+        <Route path="wholesale/product-catalog" element={<AdminWholesaleWorkspacePage />} />
+        <Route path="wholesale/quotations" element={<AdminWholesaleWorkspacePage />} />
+        <Route path="wholesale/applications" element={<AdminWholesalePage />} />
+        <Route path="wholesale/credit" element={<AdminWholesaleWorkspacePage />} />
+        <Route path="wholesale/reports" element={<AdminWholesaleWorkspacePage />} />
         <Route path="media" element={<AdminMediaPage />} />
+        <Route path="settings" element={<AdminStoreSettingsPage />} />
         <Route path="reports" element={<AdminFeatureUnavailablePage feature="Store reports" />} />
-        <Route path="reports/sales" element={<AdminFeatureUnavailablePage feature="Sales report" />} />
+        <Route path="reports/sales" element={<AdminSalesReportsPage />} />
         <Route path="reports/products" element={<AdminFeatureUnavailablePage feature="Product reports" />} />
         <Route path="reports/customers" element={<AdminFeatureUnavailablePage feature="Customer reports" />} />
         <Route path="reports/marketing" element={<AdminFeatureUnavailablePage feature="Marketing reports" />} />
         <Route path="reports/inventory" element={<AdminInventoryReportsPage />} />
-        <Route path="reports/export" element={<AdminFeatureUnavailablePage feature="Report exports" />} />
+        <Route path="reports/export" element={<AdminExportReportsPage />} />
       </Route>
     </Routes>
     </Suspense>

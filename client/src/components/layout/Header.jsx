@@ -131,6 +131,14 @@ export default function Header() {
         </div>
         <BrandLogo size="header" />
         <div className="flex items-center justify-end gap-5 md:gap-8">
+          {user?.role === 'admin' && (
+            <Link
+              to="/admin"
+              className="rounded-full border border-maroon px-3 py-2 text-xs font-semibold uppercase tracking-wide text-maroon transition hover:bg-maroon hover:text-white"
+            >
+              Admin Panel
+            </Link>
+          )}
           <IconLabel to={user ? '/account' : '/login'} label="Account">
             <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
               <circle cx="12" cy="8" r="3.2" />
@@ -230,6 +238,11 @@ export default function Header() {
             <Link to="/wishlist" onClick={() => setMenuOpen(false)} className="rounded-full border border-maroon px-3 py-2 text-center text-xs font-semibold uppercase tracking-wide text-maroon">
               Wishlist{wishlistCount > 0 ? ` (${wishlistCount})` : ''}
             </Link>
+            {user?.role === 'admin' && (
+              <Link to="/admin" onClick={() => setMenuOpen(false)} className="col-span-2 rounded-full bg-maroon px-3 py-2 text-center text-xs font-semibold uppercase tracking-wide text-white">
+                Admin Panel
+              </Link>
+            )}
           </div>
         </aside>
       </div>

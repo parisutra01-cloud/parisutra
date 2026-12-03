@@ -1,3 +1,5 @@
+import Reveal from '../motion/Reveal.jsx';
+
 const ITEMS = [
   {
     title: 'Premium Quality',
@@ -47,14 +49,14 @@ export default function HomeTrustStrip() {
   return (
     <section className="border-y border-neutral-200/80 bg-[#fbf7f1]">
       <div className="mx-auto grid max-w-6xl grid-cols-2 gap-8 px-4 py-10 md:grid-cols-4">
-        {ITEMS.map((item) => (
-          <div key={item.title} className="text-center">
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-gold/50 text-gold">
+        {ITEMS.map((item, i) => (
+          <Reveal key={item.title} delay={i * 90} variant="up" className="text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-gold/50 text-gold transition duration-500 hover:scale-105 hover:border-gold hover:bg-white/60">
               {item.icon}
             </div>
             <div className="font-serif text-sm font-semibold text-maroon md:text-base">{item.title}</div>
             <div className="mt-1 text-xs text-neutral-500">{item.desc}</div>
-          </div>
+          </Reveal>
         ))}
       </div>
     </section>

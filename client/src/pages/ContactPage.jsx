@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { api } from '../api/client.js';
 import PageHero from '../components/PageHero.jsx';
 import FaqAccordion from '../components/FaqAccordion.jsx';
+import { useStoreSettings } from '../context/StoreSettingsContext.jsx';
 
 const SUBJECTS = ['General enquiry', 'Order & shipping', 'Wholesale', 'Product question', 'Other'];
 
 export default function ContactPage() {
+  const storeSettings = useStoreSettings();
   const [form, setForm] = useState({ name: '', email: '', phone: '', subject: SUBJECTS[0], message: '' });
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
@@ -67,9 +69,9 @@ export default function ContactPage() {
           <div className="rounded-xl border border-neutral-200 bg-blush/40 p-6">
             <h3 className="font-serif text-lg text-maroon">Contact details</h3>
             <ul className="mt-4 space-y-2 text-sm">
-              <li><strong>Phone / WhatsApp:</strong> +91 98765 43210</li>
-              <li><strong>Email:</strong> support@parisutra.in</li>
-              <li><strong>Office:</strong> Surat, Gujarat — Textile Market</li>
+              {storeSettings.supportPhone && <li><strong>Phone / WhatsApp:</strong> {storeSettings.supportPhone}</li>}
+              {storeSettings.supportEmail && <li><strong>Email:</strong> {storeSettings.supportEmail}</li>}
+              {storeSettings.businessAddress && <li><strong>Office:</strong> {storeSettings.businessAddress}</li>}
               <li><strong>Hours:</strong> Mon–Sat, 9 AM – 6 PM</li>
             </ul>
           </div>

@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import WholesaleEnquiryForm from '../components/WholesaleEnquiryForm.jsx';
 import { useWishlist } from '../context/WishlistContext.jsx';
+import { api } from '../api/client.js';
 import {
   WHOLESALE_CATEGORIES,
-  WHOLESALE_TRENDING_PRODUCTS,
   WHOLESALE_GALLERY,
 } from '../data/wholesaleData.js';
 
@@ -41,12 +41,15 @@ function WholesaleProductCard({ product, onEnquire }) {
   const { isWishlisted, toggleWishlist } = useWishlist();
   const wished = isWishlisted(product._id);
 
+  const image = product.images?.find((item) => item.isMain)?.url || product.images?.[0]?.url || '/images/product-1.jpg';
+  const price = product.wholesalePrice ?? product.price;
+
   return (
     <article className="group flex flex-col overflow-hidden rounded-lg border border-neutral-200/80 bg-white shadow-sm transition hover:shadow-md">
       <div className="relative aspect-[4/3.3] w-full overflow-hidden bg-[#FAF5EF]">
         <Link to={`/product/${product.slug}`} className="block h-full w-full">
           <img
-            src={product.image}
+            src={image}
             alt={product.title}
             className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
           />
@@ -78,7 +81,7 @@ function WholesaleProductCard({ product, onEnquire }) {
             {product.title}
           </Link>
           <p className="mt-1 text-xs font-bold text-maroon">
-            ₹{product.price}{' '}
+            ₹{price}{' '}
             <span className="font-normal text-neutral-600">/ {product.unit}</span>
           </p>
           <p className="text-[10px] text-neutral-500">(Wholesale Price)</p>
@@ -100,6 +103,17 @@ export default function WholesalePage() {
   const [enquiryModalProduct, setEnquiryModalProduct] = useState(null);
   const [showEnquiryModal, setShowEnquiryModal] = useState(false);
   const [wishedCats, setWishedCats] = useState({});
+  const [catalogProducts, setCatalogProducts] = useState([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    api('/wholesale/catalog/public')
+      .then(({ products }) => { if (active) setCatalogProducts(products || []); })
+      .catch(() => { if (active) setCatalogProducts([]); })
+      .finally(() => { if (active) setCatalogLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   const openEnquiry = (product = null) => {
     setEnquiryModalProduct(product);
@@ -343,13 +357,17 @@ export default function WholesalePage() {
         </div>
 
         <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-          {WHOLESALE_TRENDING_PRODUCTS.map((product) => (
+          {catalogProducts.map((product) => (
             <WholesaleProductCard
               key={product._id}
               product={product}
               onEnquire={openEnquiry}
             />
           ))}
+          {!catalogLoading && catalogProducts.length === 0 && (
+            <p className="col-span-full py-8 text-center text-sm text-neutral-500">Wholesale products will appear here once the catalog is set up.</p>
+          )}
+          {catalogLoading && <p role="status" className="col-span-full py-8 text-center text-sm text-neutral-500">Loading wholesale products…</p>}
         </div>
       </section>
 

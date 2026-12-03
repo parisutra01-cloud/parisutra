@@ -34,11 +34,11 @@ export class OrderInputError extends Error {
 
 /**
  * Validates and normalises the cart sent to POST /orders.
- * Returns [{ productId, quantity }] with repeated products merged (first-seen order kept).
+ * Returns [{ productId, quantity, variationId? }] with repeated product/variant lines merged.
  * Throws OrderInputError (400) on any problem; nothing is coerced into a "valid" value.
  *
- * Recognised line fields: productId, quantity. Variation fields are rejected because variation
- * stock and pricing are not supported yet. Other plain (string/number/boolean) fields are ignored
+ * Recognised line fields: productId, quantity, variationId. Variant labels and prices are server-controlled.
+ * Other plain (string/number/boolean) fields are ignored
  * (e.g. a client-sent price; prices always come from the database); nested objects/arrays are rejected.
  */
 export function parseCartItems(items) {
@@ -57,37 +57,44 @@ export function parseCartItems(items) {
     if (!isPlainObject(line)) fail('', 'each cart line must be an object');
 
     for (const [key, value] of Object.entries(line)) {
-      if (key === 'variationId' || key === 'variationLabel') {
-        if (!isBlank(value)) fail(key, 'product variations cannot be ordered yet');
+      if (key === 'variationLabel') {
+        if (!isBlank(value)) fail(key, 'variation labels are server-generated');
       } else if (value !== null && typeof value === 'object') {
         fail(key, 'unexpected nested value');
       }
     }
 
     const { productId, quantity } = line;
+    const variationId = isBlank(line.variationId) ? null : line.variationId;
     if (typeof productId !== 'string' || !OBJECT_ID.test(productId) || !mongoose.isValidObjectId(productId)) {
       fail('productId', 'invalid product id');
+    }
+    if (variationId !== null && (typeof variationId !== 'string' || !OBJECT_ID.test(variationId) || !mongoose.isValidObjectId(variationId))) {
+      fail('variationId', 'invalid variation id');
     }
     if (typeof quantity !== 'number' || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY_PER_PRODUCT) {
       fail('quantity', `quantity must be a whole number from 1 to ${MAX_QUANTITY_PER_PRODUCT}`);
     }
 
-    const key = productId.toLowerCase();
-    merged.set(key, (merged.get(key) || 0) + quantity);
+    const normalizedProductId = productId.toLowerCase();
+    const normalizedVariationId = variationId?.toLowerCase() || null;
+    const key = `${normalizedProductId}:${normalizedVariationId || 'base'}`;
+    const previous = merged.get(key);
+    merged.set(key, { productId: normalizedProductId, variationId: normalizedVariationId, quantity: (previous?.quantity || 0) + quantity });
   });
 
   if (merged.size > MAX_CART_LINES) {
     throw new OrderInputError(`A cart can contain at most ${MAX_CART_LINES} products`, { items: 'too many products' });
   }
   const lines = [];
-  for (const [productId, quantity] of merged) {
+  for (const { productId, variationId, quantity } of merged.values()) {
     if (quantity > MAX_QUANTITY_PER_PRODUCT) {
       throw new OrderInputError(
         `At most ${MAX_QUANTITY_PER_PRODUCT} units of one product can be ordered at once`,
-        { items: `product ${productId} exceeds ${MAX_QUANTITY_PER_PRODUCT} units` },
+        { items: `product ${productId}${variationId ? ` variation ${variationId}` : ''} exceeds ${MAX_QUANTITY_PER_PRODUCT} units` },
       );
     }
-    lines.push({ productId, quantity });
+    lines.push({ productId, ...(variationId ? { variationId } : {}), quantity });
   }
   return lines;
 }
@@ -347,6 +354,7 @@ export function toOrderDetail(o) {
       price: i.price ?? null,
       quantity: i.quantity ?? null,
       lineTotal: typeof i.price === 'number' && typeof i.quantity === 'number' ? Math.round(i.price * i.quantity * 100) / 100 : null,
+      ...(i.variationId ? { variationId: i.variationId } : {}),
       variationLabel: i.variationLabel ?? null,
     })),
     customer,
@@ -374,7 +382,7 @@ export function toOrderDetail(o) {
       ? {
         recorded: true,
         reservedAt: r.reservedAt,
-        lines: (r.lines || []).map((l) => ({ product: l.product, quantity: l.quantity })),
+        lines: (r.lines || []).map((l) => ({ product: l.product, ...(l.variationId ? { variationId: l.variationId } : {}), quantity: l.quantity })),
         restoredAt: r.restoredAt ?? null,
         missingProducts: r.missingProducts ?? [],
       }

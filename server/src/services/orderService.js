@@ -27,21 +27,31 @@ export async function buildOrderFromItems(items) {
       throw new Error(`Product unavailable: ${item.productId}`);
     }
     const qty = Math.max(1, Number(item.quantity) || 1);
-    if (product.trackStock && product.stock < qty) {
-      throw new Error(`Insufficient stock for ${product.title}`);
+    let variation = null;
+    if (product.variations?.length) {
+      if (!item.variationId) throw new Error(`Choose a variation for ${product.title}`);
+      variation = product.variations.id(item.variationId);
+      if (!variation || variation.isActive === false) throw new Error(`Selected variation is unavailable for ${product.title}`);
+    } else if (item.variationId) {
+      throw new Error(`Selected variation is unavailable for ${product.title}`);
     }
-    const mainImage = product.images?.find((i) => i.isMain)?.url || product.images?.[0]?.url;
+    const availableStock = variation ? variation.stock : product.stock;
+    if (product.trackStock && availableStock < qty) {
+      throw new Error(`Insufficient stock for ${product.title}${variation ? ` (${variation.name})` : ''}`);
+    }
+    const mainImage = variation?.image || product.images?.find((i) => i.isMain)?.url || product.images?.[0]?.url;
+    const attributes = [variation?.attributes?.color, variation?.attributes?.width].filter(Boolean);
+    const labelParts = [...new Set([variation?.name, ...attributes].filter(Boolean))];
     lineItems.push({
       product: product._id,
       title: product.title,
       image: mainImage,
       unit: product.unit,
-      price: product.price,
+      price: variation ? variation.price : product.price,
       quantity: qty,
-      variationId: item.variationId,
-      variationLabel: item.variationLabel,
+      ...(variation ? { variationId: variation._id, variationLabel: labelParts.join(' · ') || variation.name } : {}),
     });
-    subtotal += product.price * qty;
+    subtotal += (variation ? variation.price : product.price) * qty;
   }
 
   const shipping = subtotal >= 999 ? 0 : 99;
@@ -206,8 +216,34 @@ async function insertOrder(fields, { session } = {}) {
  * Returns { reserved: true } when stock was taken, { reserved: false } for untracked products.
  * Failures throw a plain Error (a business-rule message, returned as 400 by routes/orders.js).
  */
-export async function reserveLine(productId, quantity, { session, ledger } = {}) {
-  if (!session && ledger) {
+export async function reserveLine(productId, quantity, { session, ledger, variationId = null } = {}) {
+  if (variationId) {
+    const filter = {
+      _id: productId,
+      isActive: { $ne: false },
+      trackStock: { $ne: false },
+      'pendingStockLedger.idempotencyKey': { $exists: false },
+      variations: { $elemMatch: { _id: variationId, isActive: { $ne: false }, stock: { $gte: quantity } } },
+    };
+    const options = { new: false, projection: 'variations stock title isActive trackStock' };
+    if (session) options.session = session;
+    const previous = await Product.findOneAndUpdate(
+      filter,
+      ledger
+        ? markedStockChange({
+          delta: -quantity,
+          variationId,
+          movement: { reason: ledger.reason, actorId: ledger.actorId, source: 'reserve', idempotencyKey: ledger.idempotencyKey },
+          rollback: { variationId, delta: -quantity },
+        })
+        : { $inc: { 'variations.$.stock': -quantity } },
+      options,
+    );
+    if (previous) {
+      const previousStock = previous.variations.id(variationId)?.stock ?? 0;
+      return { reserved: true, previousStock, newStock: previousStock - quantity };
+    }
+  } else if (!session && ledger) {
     const previous = await Product.findOneAndUpdate(
       {
         _id: productId,
@@ -232,7 +268,7 @@ export async function reserveLine(productId, quantity, { session, ledger } = {})
       const previousStock = typeof previous.stock === 'number' ? previous.stock : 0;
       return { reserved: true, previousStock, newStock: previousStock - quantity };
     }
-  } else {
+  } else if (!variationId) {
     const options = { new: false, projection: 'stock title isActive trackStock' };
     if (session) options.session = session;
     const previous = await Product.findOneAndUpdate(
@@ -246,23 +282,33 @@ export async function reserveLine(productId, quantity, { session, ledger } = {})
     }
   }
 
-  const productQuery = Product.findById(productId).select('title isActive trackStock');
+  const productQuery = Product.findById(productId).select('title isActive trackStock variations');
   const product = session ? await productQuery.session(session) : await productQuery;
   if (!product || product.isActive === false) throw new Error(`Product unavailable: ${productId}`);
+  if (variationId) {
+    const variation = product.variations.id(variationId);
+    if (!variation || variation.isActive === false) throw new Error(`Selected variation is unavailable for ${product.title}`);
+    if (product.trackStock === false) return { reserved: false };
+    throw new Error(`Insufficient stock for ${product.title} (${variation.name})`);
+  }
   if (product.trackStock === false) return { reserved: false };
   throw new Error(`Insufficient stock for ${product.title}`);
 }
 
 async function recordReserveMovement(line, { scopeId, index, actorId, session }) {
+  const variantKey = line.variationId ? String(line.variationId) : 'base';
   await insertMovement(buildMovement({
     product: line.productId,
+    variationId: line.variationId,
     delta: -line.quantity,
     previousStock: line.previousStock,
     newStock: line.newStock,
     reason: SYSTEM_REASONS.reserve,
     actorId,
     source: 'reserve',
-    idempotencyKey: movementKey('reserve', [scopeId, line.productId, index]),
+    idempotencyKey: line.variationId
+      ? movementKey('reserve', [scopeId, line.productId, variantKey, index])
+      : movementKey('reserve', [scopeId, line.productId, index]),
   }), session);
 }
 
@@ -273,12 +319,40 @@ async function recordReserveMovement(line, { scopeId, index, actorId, session })
  * inside a transaction, and does not mark the line released.
  */
 async function defaultRestore(line, scopeId) {
-  const key = movementKey('release', [scopeId || 'unscoped', line.productId]);
+  const variantKey = line.variationId ? String(line.variationId) : 'base';
+  const key = line.variationId
+    ? movementKey('release', [scopeId || 'unscoped', line.productId, variantKey])
+    : movementKey('release', [scopeId || 'unscoped', line.productId]);
   await recoverOpenLedgers();
   if (await StockMovement.exists({ idempotencyKey: key })) return;
 
   await runWithOptionalTransaction(async (session) => {
     if (!session) {
+      if (line.variationId) {
+        const updated = await Product.findOneAndUpdate(
+          { _id: line.productId, pendingStockLedger: { $exists: false }, variations: { $elemMatch: { _id: line.variationId } } },
+          markedStockChange({
+            delta: line.quantity,
+            variationId: line.variationId,
+            movement: { reason: SYSTEM_REASONS.release, actorId: null, source: 'release', idempotencyKey: key },
+            rollback: { variationId: line.variationId, delta: line.quantity },
+          }),
+          { new: true, projection: 'variations' },
+        ).lean();
+        if (!updated) return;
+        const newStock = updated.variations.find((v) => String(v._id) === String(line.variationId))?.stock ?? line.quantity;
+        const movement = buildMovement({
+          product: line.productId, variationId: line.variationId, delta: line.quantity,
+          previousStock: newStock - line.quantity, newStock, reason: SYSTEM_REASONS.release,
+          actorId: null, source: 'release', idempotencyKey: key,
+        });
+        await finishNonTransactionLedger({
+          movement,
+          rollback: { variationId: line.variationId, delta: line.quantity },
+          ...ledgerHooks(line.productId, key, { variationId: line.variationId, delta: line.quantity }),
+        });
+        return;
+      }
       const updated = await Product.findOneAndUpdate(
         { _id: line.productId, pendingStockLedger: { $exists: false } },
         markedStockChange({
@@ -320,16 +394,23 @@ async function defaultRestore(line, scopeId) {
     }
 
     const previous = await Product.findOneAndUpdate(
-      { _id: line.productId },
-      { $inc: { stock: line.quantity } },
+      line.variationId
+        ? { _id: line.productId, variations: { $elemMatch: { _id: line.variationId } } }
+        : { _id: line.productId },
+      line.variationId
+        ? { $inc: { 'variations.$.stock': line.quantity } }
+        : { $inc: { stock: line.quantity } },
       { session, new: false },
     );
     if (!previous) return;
-    const previousStock = typeof previous.stock === 'number' ? previous.stock : 0;
+    const previousStock = line.variationId
+      ? (previous.variations.id(line.variationId)?.stock ?? 0)
+      : (typeof previous.stock === 'number' ? previous.stock : 0);
     const newStock = previousStock + line.quantity;
     try {
       await insertMovement(buildMovement({
         product: line.productId,
+        variationId: line.variationId,
         delta: line.quantity,
         previousStock,
         newStock,
@@ -383,7 +464,7 @@ export async function releaseReservations(reservations, context) {
 export function reservationLines(reservations) {
   return reservations
     .filter((line) => line.held !== false && !line.released)
-    .map((line) => ({ product: line.productId, quantity: line.quantity }));
+    .map((line) => ({ product: line.productId, ...(line.variationId ? { variationId: line.variationId } : {}), quantity: line.quantity }));
 }
 
 function reservationPayload(reservations, holdId) {
@@ -419,10 +500,11 @@ async function reserveLines(lineItems, hooks, session) {
   const reservations = [];
   await hooks.beforeReserve?.();
   for (const line of lineItems) {
-    const taken = await reserveLine(line.product, line.quantity, session ? { session } : {});
+    const taken = await reserveLine(line.product, line.quantity, session ? { session, variationId: line.variationId } : { variationId: line.variationId });
     if (taken.reserved) {
       reservations.push({
         productId: line.product,
+        variationId: line.variationId,
         quantity: line.quantity,
         held: true,
         released: false,
@@ -441,7 +523,7 @@ async function placeReservedOrder(lineItems, orderFields, hooks = {}) {
     let orderId;
     await session.withTransaction(async () => {
       const reservations = await reserveLines(lineItems, hooks, session);
-      await hooks.beforeInsert?.();
+      await hooks.beforeInsert?.({ session });
       const created = await insertOrder({
         ...orderFields,
         stockReservation: reservationPayload(reservations),
@@ -473,8 +555,12 @@ async function placeReservedOrderCompensating(lineItems, orderFields, hooks) {
     await hooks.beforeReserve?.();
     for (const line of lineItems) {
       const index = hold.lines.length;
-      const key = movementKey('reserve', [hold._id, line.product, index]);
+      const variantKey = line.variationId ? String(line.variationId) : 'base';
+      const key = line.variationId
+        ? movementKey('reserve', [hold._id, line.product, variantKey, index])
+        : movementKey('reserve', [hold._id, line.product, index]);
       const taken = await reserveLine(line.product, line.quantity, {
+        variationId: line.variationId,
         ledger: {
           idempotencyKey: key,
           actorId: orderFields.user,
@@ -484,6 +570,7 @@ async function placeReservedOrderCompensating(lineItems, orderFields, hooks) {
       if (taken.reserved) {
         const held = {
           productId: line.product,
+          variationId: line.variationId,
           quantity: line.quantity,
           held: true,
           released: false,
@@ -494,6 +581,7 @@ async function placeReservedOrderCompensating(lineItems, orderFields, hooks) {
         await hold.save();
         const movement = buildMovement({
           product: held.productId,
+          variationId: held.variationId,
           delta: -held.quantity,
           previousStock: held.previousStock,
           newStock: held.newStock,
@@ -502,7 +590,9 @@ async function placeReservedOrderCompensating(lineItems, orderFields, hooks) {
           source: 'reserve',
           idempotencyKey: key,
         });
-        const rollback = { set: { stock: held.previousStock } };
+        const rollback = held.variationId
+          ? { variationId: held.variationId, delta: -held.quantity }
+          : { set: { stock: held.previousStock } };
         try {
           await finishNonTransactionLedger({
             movement,

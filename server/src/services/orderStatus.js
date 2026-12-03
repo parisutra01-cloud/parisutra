@@ -104,24 +104,33 @@ export async function cancelOrder({ orderId, actor, ownerId, hooks = {} }) {
         let index = 0;
         for (const line of reservation.lines || []) {
           const previous = await Product.findOneAndUpdate(
-            { _id: line.product },
-            { $inc: { stock: line.quantity } },
+            line.variationId
+              ? { _id: line.product, variations: { $elemMatch: { _id: line.variationId } } }
+              : { _id: line.product },
+            line.variationId
+              ? { $inc: { 'variations.$.stock': line.quantity } }
+              : { $inc: { stock: line.quantity } },
             { session, new: false },
           );
           if (!previous) {
             missing.push(line.product);
           } else {
-            const previousStock = typeof previous.stock === 'number' ? previous.stock : 0;
+            const previousStock = line.variationId
+              ? (previous.variations.id(line.variationId)?.stock ?? 0)
+              : (typeof previous.stock === 'number' ? previous.stock : 0);
             const who = actor === 'customer' ? 'the customer' : 'an admin';
             await insertMovement(buildMovement({
               product: line.product,
+              variationId: line.variationId,
               delta: line.quantity,
               previousStock,
               newStock: previousStock + line.quantity,
               reason: `${SYSTEM_REASONS.restore} by ${who}`,
               actorId: null,
               source: 'restore',
-              idempotencyKey: movementKey('restore', [order._id, line.product, index]),
+              idempotencyKey: line.variationId
+                ? movementKey('restore', [order._id, line.product, line.variationId, index])
+                : movementKey('restore', [order._id, line.product, index]),
             }), session);
           }
           index += 1;

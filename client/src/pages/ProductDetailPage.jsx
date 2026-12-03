@@ -21,6 +21,7 @@ export default function ProductDetailPage() {
   const [product, setProduct] = useState(null);
   const [qty, setQty] = useState(1);
   const [selectedColor, setSelectedColor] = useState('all');
+  const [selectedVariationId, setSelectedVariationId] = useState('');
   const [selectedImageUrl, setSelectedImageUrl] = useState('');
   const [error, setError] = useState('');
   const [showWholesale, setShowWholesale] = useState(false);
@@ -169,6 +170,8 @@ export default function ProductDetailPage() {
   useEffect(() => {
     setSelectedColor('all');
     setSelectedImageUrl('');
+    const available = (product?.variations || []).filter((variation) => variation.isActive !== false);
+    setSelectedVariationId(available.length === 1 ? String(available[0]._id) : '');
   }, [product?.slug]);
 
   if (error) {
@@ -178,7 +181,15 @@ export default function ProductDetailPage() {
     return <p className="py-20 text-center text-neutral-500">Loading…</p>;
   }
 
-  const allImages = product.images?.length ? product.images : [{ url: '/images/product-1.jpg', isMain: true }];
+  const activeVariations = (product.variations || []).filter((variation) => variation.isActive !== false);
+  const selectedVariation = activeVariations.find((variation) => String(variation._id) === selectedVariationId) || null;
+  const variantImages = activeVariations.filter((variation) => variation.image).map((variation) => ({
+    url: variation.image,
+    isMain: selectedVariation && String(variation._id) === selectedVariationId,
+    color: variation.attributes?.color || '',
+  }));
+  const allImages = [...(product.images?.length ? product.images : [{ url: '/images/product-1.jpg', isMain: true }])];
+  for (const image of variantImages) if (!allImages.some((existing) => existing.url === image.url)) allImages.push(image);
   const matchingColorImages = selectedColor === 'all' ? [] : allImages.filter((image) => image.color === selectedColor);
   const sharedImages = selectedColor === 'all' ? [] : allImages.filter((image) => !image.color);
   const images = selectedColor === 'all' ? allImages : matchingColorImages.length ? matchingColorImages : sharedImages;
@@ -212,10 +223,10 @@ export default function ProductDetailPage() {
         <div>
           <h1 className="font-serif text-3xl text-maroon">{product.title}</h1>
           <div className="mt-2 flex items-baseline gap-3">
-            <span className="text-2xl font-semibold text-maroon">{formatPrice(product.price)}</span>
+            <span className="text-2xl font-semibold text-maroon">{selectedVariation ? formatPrice(selectedVariation.price) : activeVariations.length ? `From ${formatPrice(Math.min(...activeVariations.map((variation) => variation.price)))}` : formatPrice(product.price)}</span>
             <span className="text-sm text-neutral-500">/ {unitLabel(product.unit)}</span>
-            {product.comparePrice && (
-              <span className="text-sm text-neutral-400 line-through">{formatPrice(product.comparePrice)}</span>
+            {(selectedVariation?.comparePrice || product.comparePrice) && (
+              <span className="text-sm text-neutral-400 line-through">{formatPrice(selectedVariation?.comparePrice || product.comparePrice)}</span>
             )}
           </div>
           <div className="mt-2 flex items-center gap-2">
@@ -224,7 +235,33 @@ export default function ProductDetailPage() {
           </div>
           <p className="mt-6 text-sm leading-relaxed text-neutral-700">{product.shortDescription}</p>
 
-          {product.colors?.length > 0 && (
+          {activeVariations.length > 0 && (
+            <label className="mt-6 block max-w-md text-sm font-semibold text-neutral-700">
+              Choose an option <span className="text-red-600">*</span>
+              <select
+                value={selectedVariationId}
+                onChange={(event) => {
+                  const variation = activeVariations.find((entry) => String(entry._id) === event.target.value);
+                  setSelectedVariationId(event.target.value);
+                  setSelectedColor(variation?.attributes?.color || 'all');
+                  setSelectedImageUrl(variation?.image || '');
+                }}
+                className="mt-2 w-full rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm font-normal"
+                aria-label="Choose product color or size"
+              >
+                <option value="">Select color / size</option>
+                {activeVariations.map((variation) => {
+                  const attributes = [variation.attributes?.color, variation.attributes?.width].filter(Boolean);
+                  const label = [...new Set([variation.name, ...attributes].filter(Boolean))].join(' · ');
+                  const soldOut = product.trackStock !== false && Number(variation.stock || 0) < 1;
+                  return <option key={variation._id} value={variation._id} disabled={soldOut}>{label} — {formatPrice(variation.price)}{soldOut ? ' · Sold out' : ''}</option>;
+                })}
+              </select>
+              {selectedVariation && <span className="mt-1 block text-xs font-normal text-neutral-500">{product.trackStock === false ? 'Available' : `${selectedVariation.stock} available`}</span>}
+            </label>
+          )}
+
+          {!activeVariations.length && product.colors?.length > 0 && (
             <div className="mt-6">
               <h3 className="text-sm font-semibold text-neutral-700">Preview images for: {selectedColor === 'all' ? 'All colors' : selectedColor}</h3>
               <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Filter product images by color">
@@ -236,8 +273,8 @@ export default function ProductDetailPage() {
             </div>
           )}
 
-          {product.stock <= product.lowStockAlert && product.trackStock && (
-            <p className="mt-4 text-sm text-amber-700">Only {product.stock} left in stock</p>
+          {(selectedVariation?.stock ?? product.stock) <= product.lowStockAlert && product.trackStock && (
+            <p className="mt-4 text-sm text-amber-700">Only {selectedVariation?.stock ?? product.stock} left in stock</p>
           )}
 
           <div className="mt-8 flex flex-wrap items-center gap-4">
@@ -246,7 +283,12 @@ export default function ProductDetailPage() {
               <span className="min-w-8 text-center">{qty}</span>
               <button type="button" className="px-4 py-2" onClick={() => setQty(qty + 1)}>+</button>
             </div>
-            <button type="button" className="btn-primary" onClick={() => addItem(product, qty)}>
+            <button
+              type="button"
+              className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={(activeVariations.length > 0 && !selectedVariation) || (selectedVariation && product.trackStock !== false && selectedVariation.stock < qty)}
+              onClick={() => addItem(product, qty, selectedVariation ? { variation: selectedVariation } : {})}
+            >
               Add to Cart
             </button>
             <button

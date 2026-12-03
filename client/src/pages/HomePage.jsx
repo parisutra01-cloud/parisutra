@@ -7,6 +7,7 @@ import HomeTrustStrip from '../components/home/HomeTrustStrip.jsx';
 import HomeSectionHeader from '../components/home/HomeSectionHeader.jsx';
 import HomeManufacturingStory from '../components/home/HomeManufacturingStory.jsx';
 import { HOME_CATEGORY_DISPLAY, HOME_GALLERY_FILTERS } from '../data/homeCategories.js';
+import Reveal from '../components/motion/Reveal.jsx';
 
 export default function HomePage() {
   const [newArrivals, setNewArrivals] = useState([]);
@@ -51,25 +52,27 @@ export default function HomePage() {
       {/* Category circles */}
       <section className="bg-cream px-4 pb-4 pt-10">
         <div className="mx-auto grid max-w-7xl grid-cols-2 gap-8 sm:grid-cols-3 lg:grid-cols-6">
-          {HOME_CATEGORY_DISPLAY.map((cat) => (
-            <Link key={cat.slug} to={`/category/${cat.slug}`} className="group text-center">
-              <div className="mx-auto aspect-square w-[92px] overflow-hidden rounded-full border border-gold/40 shadow-sm sm:w-[112px]">
-                <img
-                  src={cat.image}
-                  alt={cat.label}
-                  className="h-full w-full object-cover transition duration-500 group-hover:scale-110"
-                />
-              </div>
-              <div className="mt-3 text-[11px] font-semibold uppercase tracking-wide text-maroon sm:text-xs">
-                {cat.label}
-              </div>
-              <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-neutral-500 group-hover:text-maroon">
-                Shop Now
-                <svg viewBox="0 0 16 16" className="h-2.5 w-2.5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                  <path d="M6 3l5 5-5 5" />
-                </svg>
-              </span>
-            </Link>
+          {HOME_CATEGORY_DISPLAY.map((cat, i) => (
+            <Reveal key={cat.slug} delay={i * 70} variant="up">
+              <Link to={`/category/${cat.slug}`} className="group text-center block">
+                <div className="mx-auto aspect-square w-[92px] overflow-hidden rounded-full border border-gold/40 shadow-sm sm:w-[112px] transition duration-500 group-hover:border-gold group-hover:shadow-md">
+                  <img
+                    src={cat.image}
+                    alt={cat.label}
+                    className="h-full w-full object-cover transition duration-500 group-hover:scale-110"
+                  />
+                </div>
+                <div className="mt-3 text-[11px] font-semibold uppercase tracking-wide text-maroon sm:text-xs">
+                  {cat.label}
+                </div>
+                <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-neutral-500 transition-colors group-hover:text-maroon">
+                  Shop Now
+                  <svg viewBox="0 0 16 16" className="h-2.5 w-2.5 transition-transform duration-300 group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                    <path d="M6 3l5 5-5 5" />
+                  </svg>
+                </span>
+              </Link>
+            </Reveal>
           ))}
         </div>
       </section>
@@ -78,17 +81,19 @@ export default function HomePage() {
 
       {/* New Arrivals */}
       <section className="mx-auto max-w-7xl px-4 py-12 md:py-14">
-        <HomeSectionHeader title="New Arrivals" viewAllTo="/new-arrivals" />
+        <Reveal variant="fade">
+          <HomeSectionHeader title="New Arrivals" viewAllTo="/new-arrivals" />
+        </Reveal>
         <ProductGrid products={newArrivals} columns={6} variant="home" />
       </section>
 
       {/* Lifestyle promo banner */}
-      <section className="mx-4 mb-8 overflow-hidden rounded-sm bg-cream md:relative md:mx-auto md:mb-4 md:max-w-7xl">
+      <Reveal as="section" variant="scale" className="mx-4 mb-8 overflow-hidden rounded-sm bg-cream md:relative md:mx-auto md:mb-4 md:max-w-7xl">
         <div className="relative h-56 overflow-hidden sm:h-64 md:aspect-[3/1] md:h-auto">
           <img
             src={promo?.imageUrl || '/images/product-4.jpg'}
             alt=""
-            className="absolute inset-y-0 left-0 h-full w-[168%] max-w-none object-cover object-left md:inset-0 md:w-full md:object-[30%_center]"
+            className="absolute inset-y-0 left-0 h-full w-[168%] max-w-none object-cover object-left transition duration-700 hover:scale-[1.03] md:inset-0 md:w-full md:object-[30%_center]"
           />
         </div>
         <div className="bg-cream px-5 pb-6 pt-5 md:absolute md:inset-0 md:flex md:flex-col md:justify-center md:bg-gradient-to-r md:from-cream/90 md:via-cream/50 md:to-transparent md:px-14 md:py-0">
@@ -106,16 +111,18 @@ export default function HomePage() {
             className="btn-primary mt-5 w-fit text-xs inline-flex items-center gap-1.5 md:mt-6"
           >
             <span>{promo?.ctaLabel || 'Explore Collection'}</span>
-            <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <svg viewBox="0 0 16 16" className="h-3 w-3 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
               <path d="M6 3l5 5-5 5" />
             </svg>
           </Link>
         </div>
-      </section>
+      </Reveal>
 
       {/* Bestsellers */}
       <section className="mx-auto max-w-7xl px-4 py-12 md:py-14">
-        <HomeSectionHeader title="Bestsellers" viewAllTo="/category/laces" />
+        <Reveal variant="fade">
+          <HomeSectionHeader title="Bestsellers" viewAllTo="/category/laces" />
+        </Reveal>
         <ProductGrid products={featured.length ? featured : newArrivals} columns={6} variant="home" />
       </section>
 
@@ -124,8 +131,10 @@ export default function HomePage() {
 
       {/* Find the perfect finish */}
       <section className="mx-auto max-w-7xl px-4 py-14 md:py-16">
-        <p className="text-center text-[11px] uppercase tracking-[0.28em] text-gold">Explore Our Collection</p>
-        <h2 className="mt-2 text-center font-serif text-2xl text-maroon md:text-3xl">Find the Perfect Finish</h2>
+        <Reveal variant="up" className="text-center">
+          <p className="text-[11px] uppercase tracking-[0.28em] text-gold">Explore Our Collection</p>
+          <h2 className="mt-2 font-serif text-2xl text-maroon md:text-3xl">Find the Perfect Finish</h2>
+        </Reveal>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           {HOME_GALLERY_FILTERS.map((f) => (
             <button
@@ -135,7 +144,7 @@ export default function HomePage() {
                 setGalleryFilter(f.key);
                 setGalleryPage(1);
               }}
-              className={`rounded-full px-4 py-1.5 text-xs font-medium transition ${
+              className={`rounded-full px-4 py-1.5 text-xs font-medium transition-all duration-300 ${
                 galleryFilter === f.key
                   ? 'bg-maroon text-white'
                   : 'border border-neutral-300 bg-white text-neutral-700 hover:border-maroon'

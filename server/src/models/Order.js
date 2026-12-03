@@ -67,7 +67,7 @@ const orderSchema = new mongoose.Schema(
       // back to this order instead of restoring stock twice.
       holdId: mongoose.Schema.Types.ObjectId,
       lines: {
-        type: [{ product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' }, quantity: Number, _id: false }],
+        type: [{ product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' }, variationId: mongoose.Schema.Types.ObjectId, quantity: Number, _id: false }],
         default: undefined,
       },
       restoredAt: Date,

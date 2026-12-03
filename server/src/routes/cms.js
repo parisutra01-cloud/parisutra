@@ -8,6 +8,7 @@ import {
   parseFaqInput,
   parseHomepageSectionInput,
   isAllowedHomepageSectionKey,
+  isAllowedCmsImageUrl,
   validationBody,
 } from '../utils/cmsInput.js';
 import { Banner } from '../models/Banner.js';
@@ -15,6 +16,8 @@ import { Announcement } from '../models/Announcement.js';
 import { Faq } from '../models/Faq.js';
 import { HomepageSection } from '../models/HomepageSection.js';
 import { BlogPost } from '../models/BlogPost.js';
+import { StoreSettings } from '../models/StoreSettings.js';
+import { DesignImage } from '../models/DesignImage.js';
 import { authRequired, adminRequired } from '../middleware/auth.js';
 import { publishedContentFilter, activeAnnouncementFilter } from '../utils/cmsPublish.js';
 
@@ -67,8 +70,100 @@ router.get('/public/blogs/:slug', async (req, res) => {
   res.json({ post });
 });
 
+router.get('/public/settings', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const settings = await StoreSettings.findById('storefront').lean();
+  res.json({ settings: settings || new StoreSettings().toObject() });
+});
+
+router.get('/public/design-images', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const items = await DesignImage.find().select('sourcePath imageUrl -_id').lean();
+  res.json({ items });
+});
+
 // ——— Admin helpers ———
 const admin = [authRequired, adminRequired];
+
+function validDesignImageSource(value) {
+  return typeof value === 'string'
+    && value.length <= 500
+    && value.startsWith('/images/')
+    && !value.startsWith('//')
+    && !value.includes('..')
+    && !/[\\\s"'<>]/.test(value);
+}
+
+router.get('/design-images', ...admin, async (_req, res) => {
+  const items = await DesignImage.find().sort({ sourcePath: 1 }).lean();
+  res.json({ items });
+});
+
+router.put('/design-images', ...admin, async (req, res) => {
+  const sourcePath = req.body?.sourcePath;
+  const imageUrl = req.body?.imageUrl;
+  if (!validDesignImageSource(sourcePath)) return res.status(400).json({ message: 'Choose a valid storefront image.' });
+  if (!isAllowedCmsImageUrl(imageUrl)) return res.status(400).json({ message: 'Use a valid site image path or HTTPS image URL.' });
+  const item = await DesignImage.findOneAndUpdate(
+    { sourcePath },
+    { $set: { imageUrl: imageUrl.trim() } },
+    { new: true, upsert: true, runValidators: true }
+  );
+  res.json({ item });
+});
+
+router.delete('/design-images/:id', ...admin, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid image id.' });
+  const item = await DesignImage.findByIdAndDelete(req.params.id);
+  if (!item) return res.status(404).json({ message: 'Design image override not found.' });
+  res.json({ ok: true });
+});
+
+const STORE_SETTING_FIELDS = [
+  'supportEmail', 'supportPhone', 'businessAddress', 'instagramUrl', 'facebookUrl', 'youtubeUrl',
+];
+
+function parseStoreSettings(body = {}) {
+  const data = {};
+  const errors = {};
+  for (const field of STORE_SETTING_FIELDS) {
+    if (typeof body[field] !== 'string') {
+      errors[field] = 'must be text';
+      continue;
+    }
+    const value = body[field].trim();
+    const max = field === 'businessAddress' ? 500 : field.endsWith('Url') ? 500 : field === 'supportEmail' ? 254 : 32;
+    if (value.length > max) errors[field] = `must be ${max} characters or fewer`;
+    else if (field === 'supportEmail' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) errors[field] = 'must be a valid email address';
+    else if (field.endsWith('Url') && value) {
+      try {
+        const url = new URL(value);
+        if (!['http:', 'https:'].includes(url.protocol)) errors[field] = 'must use http or https';
+        else data[field] = value;
+      } catch {
+        errors[field] = 'must be a valid URL';
+      }
+    } else data[field] = value;
+  }
+  return { data, errors };
+}
+
+router.get('/settings', ...admin, async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const settings = await StoreSettings.findById('storefront').lean();
+  res.json({ settings: settings || new StoreSettings().toObject() });
+});
+
+router.put('/settings', ...admin, async (req, res) => {
+  const { data, errors } = parseStoreSettings(req.body);
+  if (Object.keys(errors).length) return invalid(res, errors);
+  const settings = await StoreSettings.findByIdAndUpdate(
+    'storefront',
+    { $set: data, $setOnInsert: { _id: 'storefront' } },
+    { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+  );
+  res.json({ settings });
+});
 
 async function crudList(Model, sort, res) {
   const items = await Model.find().sort(sort);

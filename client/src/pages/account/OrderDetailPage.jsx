@@ -75,6 +75,7 @@ export default function OrderDetailPage() {
             <img src={item.image} alt="" className="h-16 w-16 rounded-lg object-cover" />
             <div>
               <p className="font-medium">{item.title}</p>
+              {item.variationLabel && <p className="text-sm text-neutral-600">Option: {item.variationLabel}</p>}
               <p className="text-sm text-neutral-600">
                 Qty {item.quantity} · {formatPrice(item.price)} / {unitLabel(item.unit)}
               </p>
