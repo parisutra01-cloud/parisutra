@@ -170,6 +170,7 @@ export default function ProductDetailPage() {
   useEffect(() => {
     setSelectedColor('all');
     setSelectedImageUrl('');
+    setQty(1);
     const available = (product?.variations || []).filter((variation) => variation.isActive !== false);
     setSelectedVariationId(available.length === 1 ? String(available[0]._id) : '');
   }, [product?.slug]);
@@ -183,6 +184,11 @@ export default function ProductDetailPage() {
 
   const activeVariations = (product.variations || []).filter((variation) => variation.isActive !== false);
   const selectedVariation = activeVariations.find((variation) => String(variation._id) === selectedVariationId) || null;
+  const trackStock = product.trackStock !== false;
+  const availableStock = selectedVariation ? Number(selectedVariation.stock ?? 0) : Number(product.stock ?? 0);
+  const isOutOfStock = trackStock && availableStock < 1;
+  const maxSelectableQty = trackStock ? Math.max(1, availableStock) : Infinity;
+  const unitText = unitLabel(product.unit || 'meter');
   const variantImages = activeVariations.filter((variation) => variation.image).map((variation) => ({
     url: variation.image,
     isMain: selectedVariation && String(variation._id) === selectedVariationId,
@@ -245,6 +251,7 @@ export default function ProductDetailPage() {
                   setSelectedVariationId(event.target.value);
                   setSelectedColor(variation?.attributes?.color || 'all');
                   setSelectedImageUrl(variation?.image || '');
+                  setQty(1);
                 }}
                 className="mt-2 w-full rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm font-normal"
                 aria-label="Choose product color or size"
@@ -257,7 +264,7 @@ export default function ProductDetailPage() {
                   return <option key={variation._id} value={variation._id} disabled={soldOut}>{label} — {formatPrice(variation.price)}{soldOut ? ' · Sold out' : ''}</option>;
                 })}
               </select>
-              {selectedVariation && <span className="mt-1 block text-xs font-normal text-neutral-500">{product.trackStock === false ? 'Available' : `${selectedVariation.stock} available`}</span>}
+              {selectedVariation && <span className="mt-1 block text-xs font-normal text-neutral-500">{product.trackStock === false ? 'Available' : `${selectedVariation.stock} ${unitText} available`}</span>}
             </label>
           )}
 
@@ -273,23 +280,37 @@ export default function ProductDetailPage() {
             </div>
           )}
 
-          {(selectedVariation?.stock ?? product.stock) <= product.lowStockAlert && product.trackStock && (
-            <p className="mt-4 text-sm text-amber-700">Only {selectedVariation?.stock ?? product.stock} left in stock</p>
+          {trackStock && (activeVariations.length === 0 || selectedVariation) && (
+            isOutOfStock ? (
+              <p className="mt-4 text-sm font-medium text-red-600">Out of stock</p>
+            ) : availableStock <= (product.lowStockAlert ?? 10) ? (
+              <p className="mt-4 text-sm text-amber-700">Only {availableStock} {unitText} left in stock</p>
+            ) : null
           )}
 
           <div className="mt-8 flex flex-wrap items-center gap-4">
             <div className="flex items-center rounded-full border border-neutral-200">
-              <button type="button" className="px-4 py-2" onClick={() => setQty(Math.max(1, qty - 1))}>−</button>
-              <span className="min-w-8 text-center">{qty}</span>
-              <button type="button" className="px-4 py-2" onClick={() => setQty(qty + 1)}>+</button>
+              <button
+                type="button"
+                className="px-4 py-2 disabled:cursor-not-allowed disabled:opacity-40"
+                disabled={isOutOfStock || qty <= 1}
+                onClick={() => setQty(Math.max(1, qty - 1))}
+              >−</button>
+              <span className="min-w-8 text-center">{isOutOfStock ? 0 : Math.min(qty, maxSelectableQty)}</span>
+              <button
+                type="button"
+                className="px-4 py-2 disabled:cursor-not-allowed disabled:opacity-40"
+                disabled={isOutOfStock || (trackStock && qty >= availableStock)}
+                onClick={() => setQty((prev) => Math.min(maxSelectableQty, prev + 1))}
+              >+</button>
             </div>
             <button
               type="button"
               className="btn-primary disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={(activeVariations.length > 0 && !selectedVariation) || (selectedVariation && product.trackStock !== false && selectedVariation.stock < qty)}
-              onClick={() => addItem(product, qty, selectedVariation ? { variation: selectedVariation } : {})}
+              disabled={(activeVariations.length > 0 && !selectedVariation) || isOutOfStock || (trackStock && qty > availableStock)}
+              onClick={() => addItem(product, Math.min(qty, maxSelectableQty), selectedVariation ? { variation: selectedVariation } : {})}
             >
-              Add to Cart
+              {isOutOfStock ? 'Out of Stock' : 'Add to Cart'}
             </button>
             <button
               type="button"
@@ -300,7 +321,7 @@ export default function ProductDetailPage() {
             </button>
           </div>
 
-          {product.material?.length && (
+          {product.material?.length > 0 && (
             <div className="mt-8">
               <h3 className="text-sm font-semibold uppercase text-neutral-500">Material</h3>
               <p className="mt-1 text-sm">{product.material.join(', ')}</p>

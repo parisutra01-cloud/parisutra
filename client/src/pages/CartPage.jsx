@@ -1,3 +1,4 @@
+import { useShippingSettings } from '../context/StoreSettingsContext.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getCartItemKey, useCart } from '../context/CartContext.jsx';
@@ -106,6 +107,7 @@ function StarRow({ rating = 4.8, count = 80 }) {
 }
 
 export default function CartPage() {
+  const { shippingForSubtotal } = useShippingSettings();
   const { items, updateQuantity, removeItem, clearCart, addItem, setItems, coupon, setCoupon, clearCoupon } = useCart();
   const { user } = useAuth();
   const { isWishlisted, toggleWishlist } = useWishlist();
@@ -164,7 +166,7 @@ export default function CartPage() {
     [selectedItems]
   );
 
-  const shipping = selectedSubtotal >= 999 || selectedSubtotal === 0 ? 0 : 99;
+  const shipping = shippingForSubtotal(selectedSubtotal);
   const discount = coupon?.discount && selectedSubtotal > 0
     ? Math.min(coupon.discount, selectedSubtotal)
     : 0;
@@ -348,7 +350,10 @@ export default function CartPage() {
                             <button
                               type="button"
                               onClick={() => updateQuantity(itemKey, item.quantity + 1)}
-                              disabled={item.variantStock != null && Number.isFinite(Number(item.variantStock)) && item.variationId && item.quantity >= Number(item.variantStock)}
+                              disabled={(() => {
+                                const cap = item.maxStock ?? (item.variationId ? item.variantStock : null);
+                                return cap != null && Number.isFinite(Number(cap)) && item.quantity >= Number(cap);
+                              })()}
                               aria-label="Increase quantity"
                               className="px-2.5 py-1 text-sm text-neutral-600 transition hover:bg-neutral-100 hover:text-maroon disabled:cursor-not-allowed disabled:opacity-40"
                             >

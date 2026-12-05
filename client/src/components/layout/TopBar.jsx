@@ -1,3 +1,4 @@
+import { useShippingSettings } from '../../context/StoreSettingsContext.jsx';
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 
@@ -36,6 +37,7 @@ function ShieldIcon() {
 const ICONS = [TruckIcon, CrownIcon, ShieldIcon];
 
 export default function TopBar() {
+  const { freeShippingMessage } = useShippingSettings();
   const [items, setItems] = useState(FALLBACK);
 
   useEffect(() => {
@@ -60,7 +62,7 @@ export default function TopBar() {
               return (
                 <span key={`${copy}-${text}-${i}`} className="inline-flex items-center gap-1.5 whitespace-nowrap px-8 uppercase">
                   <Icon />
-                  <span>{text}</span>
+                  <span>{text === FALLBACK[0] ? freeShippingMessage : text}</span>
                 </span>
               );
             })}

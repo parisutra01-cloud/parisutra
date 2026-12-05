@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { shippingForSubtotal } from '../services/shipping.js';
 import { Order } from '../models/Order.js';
 import { Product } from '../models/Product.js';
 import { PendingStockHold } from '../models/PendingStockHold.js';
@@ -54,7 +55,7 @@ export async function buildOrderFromItems(items) {
     subtotal += (variation ? variation.price : product.price) * qty;
   }
 
-  const shipping = subtotal >= 999 ? 0 : 99;
+  const shipping = await shippingForSubtotal(subtotal);
   const total = subtotal + shipping;
   return { lineItems, subtotal, shipping, discount: 0, total, coupon: null };
 }

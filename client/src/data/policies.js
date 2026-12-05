@@ -18,7 +18,7 @@ export const POLICIES = {
   shipping: {
     title: 'Shipping Policy',
     body: [
-      'We ship across India via trusted courier partners. Orders above ₹999 qualify for free shipping.',
+      'We ship across India via trusted courier partners.',
       'Processing typically takes 1–2 business days. Delivery timelines vary by location (usually 3–7 business days).',
       'You will receive tracking information by email/SMS when your order ships.',
     ],

@@ -1,11 +1,12 @@
 import mongoose from 'mongoose';
+import { randomUUID } from 'node:crypto';
 import { authRequired, adminRequired } from '../middleware/auth.js';
 import { PaymentIntent } from '../models/PaymentIntent.js';
 import { Coupon } from '../models/Coupon.js';
 import { buildOrderFromItems, finalizePaymentIntent, withCoupon } from '../services/orderService.js';
 import { CouponError, reserveCouponUse } from '../services/couponService.js';
 import { getRazorpay, isRazorpayEnabled, verifyRazorpaySignature } from '../utils/razorpayClient.js';
-import { parseCartItems } from '../utils/orderInput.js';
+import { parseCartItems, parseShippingAddress } from '../utils/orderInput.js';
 import { asyncRouter } from '../utils/asyncRouter.js';
 
 const router = asyncRouter();
@@ -26,7 +27,11 @@ router.post('/razorpay/prepare', authRequired, async (req, res) => {
 
     const { items, shippingAddress, customerName, customerEmail, customerPhone, couponCode } = req.body;
     const orderItems = parseCartItems(items);
+    const address = parseShippingAddress(shippingAddress);
     let built = await buildOrderFromItems(orderItems);
+    if (req.body.expectedShipping !== undefined && req.body.expectedShipping !== built.shipping) {
+      return res.status(409).json({ message: 'Shipping has changed. Refresh checkout to review the updated total.' });
+    }
     try {
       built = await withCoupon(built, { couponCode, userId: req.userId });
     } catch (err) {
@@ -37,9 +42,13 @@ router.post('/razorpay/prepare', authRequired, async (req, res) => {
     }
     const { subtotal, shipping, total, discount, coupon } = built;
 
-    const receipt = `arc_${Date.now()}`;
+    const amount = Math.round(total * 100);
+    if (!Number.isSafeInteger(amount) || amount < 100) {
+      return res.status(400).json({ message: 'Order total must be at least 100 paise' });
+    }
+    const receipt = randomUUID();
     const rzOrder = await razorpay.orders.create({
-      amount: Math.round(total * 100),
+      amount,
       currency: 'INR',
       receipt,
     });
@@ -53,7 +62,7 @@ router.post('/razorpay/prepare', authRequired, async (req, res) => {
           user: req.userId,
           items: orderItems,
           lineItems: built.lineItems,
-          shippingAddress,
+          shippingAddress: address,
           customerName,
           customerEmail,
           customerPhone,
@@ -76,12 +85,14 @@ router.post('/razorpay/prepare', authRequired, async (req, res) => {
     res.json({
       intentId: intent._id,
       razorpayOrderId: rzOrder.id,
+      order_id: rzOrder.id,
       amount: rzOrder.amount,
       currency: rzOrder.currency,
       keyId: process.env.RAZORPAY_KEY_ID,
     });
   } catch (err) {
-    console.error(err);
+    if (err.status === 400) return res.status(400).json({ message: err.message });
+    if (err.statusCode === 401) return res.status(401).json({ message: 'Payment provider authentication failed' });
     if (err instanceof CouponError) return res.status(err.status).json({ message: err.message });
     res.status(500).json({ message: 'Failed to prepare payment' });
   }
@@ -89,25 +100,28 @@ router.post('/razorpay/prepare', authRequired, async (req, res) => {
 
 router.post('/razorpay/verify', authRequired, async (req, res) => {
   try {
-    const { intentId, razorpayOrderId, razorpayPaymentId, razorpaySignature } = req.body;
+    const { intentId, razorpayOrderId, razorpayPaymentId, razorpaySignature } = req.body || {};
+    if (typeof intentId !== 'string' || !mongoose.isValidObjectId(intentId)
+      || ![razorpayOrderId, razorpayPaymentId, razorpaySignature].every((value) => typeof value === 'string' && value.length > 0)) {
+      return res.status(400).json({ message: 'Valid payment session, order, payment and signature fields are required' });
+    }
+    const intent = await PaymentIntent.findOne({ _id: intentId, user: req.userId });
+    if (!intent || intent.razorpayOrderId !== razorpayOrderId) {
+      return res.status(404).json({ message: 'Payment session not found' });
+    }
     if (!verifyRazorpaySignature({
-      orderId: razorpayOrderId,
+      orderId: intent.razorpayOrderId,
       paymentId: razorpayPaymentId,
       signature: razorpaySignature,
     })) {
       return res.status(400).json({ message: 'Invalid payment signature' });
     }
 
-    const intent = await PaymentIntent.findOne({ _id: intentId, user: req.userId });
-    if (!intent || intent.razorpayOrderId !== razorpayOrderId) {
-      return res.status(404).json({ message: 'Payment session not found' });
-    }
     if (intent.status === 'failed') return res.status(409).json({ message: 'Payment session was marked failed; contact support' });
     const order = await finalizePaymentIntent(intent, { razorpayPaymentId });
 
     res.json({ order });
   } catch (err) {
-    console.error(err);
     res.status(err.status || 500).json({ message: err.status ? err.message : 'Payment verification failed; contact support if payment was deducted.' });
   }
 });

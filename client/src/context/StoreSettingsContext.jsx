@@ -68,6 +68,17 @@ export function useStoreSettings() {
   return useContext(StoreSettingsContext).settings;
 }
 
+export function useShippingSettings() {
+  const { shippingFee = 99, freeShippingThreshold = 999 } = useStoreSettings();
+  const freeShippingMessage = shippingFee === 0 || freeShippingThreshold === 0
+    ? 'Free shipping on all orders'
+    : `Free shipping on orders of ₹${freeShippingThreshold} or more`;
+  return {
+    freeShippingMessage,
+    shippingForSubtotal: (subtotal) => subtotal === 0 || subtotal >= freeShippingThreshold ? 0 : shippingFee,
+  };
+}
+
 export function useDesignImages() {
   return useContext(StoreSettingsContext).designImages;
 }

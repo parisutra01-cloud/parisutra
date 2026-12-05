@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 
 const EMPTY_SETTINGS = {
+  shippingFee: 99,
+  freeShippingThreshold: 999,
   supportEmail: '',
   supportPhone: '',
   businessAddress: '',
@@ -11,6 +13,8 @@ const EMPTY_SETTINGS = {
 };
 
 const FIELDS = [
+  { name: 'shippingFee', label: 'Shipping fee (₹)', type: 'number' },
+  { name: 'freeShippingThreshold', label: 'Free shipping from (₹)', type: 'number' },
   { name: 'supportEmail', label: 'Support email', type: 'email', placeholder: 'support@example.com' },
   { name: 'supportPhone', label: 'Support phone', type: 'tel', placeholder: '+91 98765 43210' },
   { name: 'businessAddress', label: 'Business address', type: 'textarea', placeholder: 'Street, city, state and postal code' },
@@ -54,7 +58,7 @@ export default function AdminStoreSettingsPage() {
     try {
       const { settings: next } = await api('/cms/settings', {
         method: 'PUT',
-        body: JSON.stringify(settings),
+        body: JSON.stringify({ ...settings, shippingFee: Number(settings.shippingFee), freeShippingThreshold: Number(settings.freeShippingThreshold) }),
       });
       setSettings({ ...EMPTY_SETTINGS, ...next });
       setSaved(true);
@@ -70,7 +74,7 @@ export default function AdminStoreSettingsPage() {
       <div className="mb-6">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#B01634]">Store configuration</p>
         <h1 className="mt-1 font-serif text-3xl font-semibold text-[#800020]">Store settings</h1>
-        <p className="mt-2 text-sm text-[#64748B]">Manage the customer support details and social links shown on your storefront.</p>
+        <p className="mt-2 text-sm text-[#64748B]">Shipping uses the subtotal before discounts. Set the fee to ₹0 for free shipping on every order.</p>
       </div>
 
       {error && <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
@@ -99,6 +103,7 @@ export default function AdminStoreSettingsPage() {
                     <input
                       name={field.name}
                       type={field.type}
+                      {...(field.type === 'number' ? { required: true, min: 0, max: 100000000, step: 1 } : {})}
                       value={settings[field.name]}
                       onChange={updateField}
                       placeholder={field.placeholder}

@@ -117,14 +117,22 @@ export function CartProvider({ children }) {
         product.images?.[0]?.url ||
         '/images/product-1.jpg';
 
+      const stockSource = variation ? variation.stock : product.stock;
+      const trackStock = product.trackStock !== false && stockSource != null && Number.isFinite(Number(stockSource));
+      const maxQuantity = trackStock ? Math.max(0, Number(stockSource)) : Infinity;
+
       if (idx >= 0) {
         const next = [...prev];
-        const maxQuantity = variation && product.trackStock !== false ? Number(variation.stock) : Infinity;
-        next[idx] = { ...next[idx], quantity: Math.min(next[idx].quantity + quantity, maxQuantity) };
+        const updatedQty = Math.min(next[idx].quantity + quantity, maxQuantity);
+        if (updatedQty < 1) return prev;
+        next[idx] = {
+          ...next[idx],
+          quantity: updatedQty,
+          ...(trackStock ? { maxStock: maxQuantity, ...(variationId ? { variantStock: maxQuantity } : {}) } : {}),
+        };
         return next;
       }
 
-      const maxQuantity = variation && product.trackStock !== false ? Number(variation.stock) : Infinity;
       const safeQuantity = Math.min(quantity, maxQuantity);
       if (safeQuantity < 1) return prev;
 
@@ -133,13 +141,14 @@ export function CartProvider({ children }) {
         {
           productId: id,
           cartKey,
+          ...(trackStock ? { maxStock: maxQuantity } : {}),
           ...(variationId ? {
             variationId,
             variationLabel: options.variationLabel || [variation.name, variation.attributes?.color, variation.attributes?.width].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · '),
             variationName: variation.name || '',
             variationColor: variation.attributes?.color || '',
             variationWidth: variation.attributes?.width || '',
-            variantStock: product.trackStock === false ? null : variation.stock,
+            variantStock: trackStock ? maxQuantity : null,
           } : {}),
           slug: product.slug,
           title: product.title,
@@ -164,7 +173,12 @@ export function CartProvider({ children }) {
       removeItem(productId);
       return;
     }
-    setItems((prev) => prev.map((i) => (getCartItemKey(i) === productId || (!i.variationId && i.productId === productId) ? { ...i, quantity } : i)));
+    setItems((prev) => prev.map((i) => {
+      if (getCartItemKey(i) !== productId && (i.variationId || i.productId !== productId)) return i;
+      const cap = i.maxStock ?? (i.variationId ? i.variantStock : null);
+      const safeQty = cap != null && Number.isFinite(Number(cap)) ? Math.min(quantity, Math.max(1, Number(cap))) : quantity;
+      return { ...i, quantity: safeQty };
+    }));
   };
 
   const removeItem = (productId) => {

@@ -72,7 +72,7 @@ router.get('/public/blogs/:slug', async (req, res) => {
 
 router.get('/public/settings', async (_req, res) => {
   res.set('Cache-Control', 'no-store');
-  const settings = await StoreSettings.findById('storefront').lean();
+  const settings = await StoreSettings.findById('storefront');
   res.json({ settings: settings || new StoreSettings().toObject() });
 });
 
@@ -126,6 +126,12 @@ const STORE_SETTING_FIELDS = [
 function parseStoreSettings(body = {}) {
   const data = {};
   const errors = {};
+  for (const field of ['shippingFee', 'freeShippingThreshold']) {
+    if (body[field] === undefined) continue;
+    if (!Number.isSafeInteger(body[field]) || body[field] < 0 || body[field] > 100000000) {
+      errors[field] = 'must be a whole rupee amount between 0 and 100000000';
+    } else data[field] = body[field];
+  }
   for (const field of STORE_SETTING_FIELDS) {
     if (typeof body[field] !== 'string') {
       errors[field] = 'must be text';
@@ -150,7 +156,7 @@ function parseStoreSettings(body = {}) {
 
 router.get('/settings', ...admin, async (_req, res) => {
   res.set('Cache-Control', 'no-store');
-  const settings = await StoreSettings.findById('storefront').lean();
+  const settings = await StoreSettings.findById('storefront');
   res.json({ settings: settings || new StoreSettings().toObject() });
 });
 

@@ -9,6 +9,7 @@ import {
   toAdminCoupon,
 } from '../utils/couponInput.js';
 import mongoose from 'mongoose';
+import { shippingForSubtotal } from '../services/shipping.js';
 
 const router = asyncRouter();
 
@@ -29,7 +30,7 @@ router.post('/validate', async (req, res, next) => {
   const parsed = parseCouponValidateBody(req.body);
   if (parsed.error) return bad(res, parsed.error);
   try {
-    const shipping = parsed.data.subtotal >= 999 || parsed.data.subtotal === 0 ? 0 : 99;
+    const shipping = await shippingForSubtotal(parsed.data.subtotal);
     const applied = await resolveCouponDiscount({
       code: parsed.data.code,
       subtotal: parsed.data.subtotal,

@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 const paymentIntentSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-    items: [{ productId: String, quantity: Number }],
+    items: [{ productId: String, variationId: String, quantity: Number }],
     lineItems: { type: [mongoose.Schema.Types.Mixed], default: [] },
     shippingAddress: Object,
     customerName: String,

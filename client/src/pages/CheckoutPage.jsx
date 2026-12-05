@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useShippingSettings } from '../context/StoreSettingsContext.jsx';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -18,6 +19,7 @@ const INDIAN_STATES = [
 ];
 
 export default function CheckoutPage() {
+  const { shippingForSubtotal } = useShippingSettings();
   const { user } = useAuth();
   const { items, subtotal, clearCart, coupon, setCoupon, clearCoupon } = useCart();
   const navigate = useNavigate();
@@ -36,14 +38,15 @@ export default function CheckoutPage() {
   const [useManual, setUseManual] = useState(true);
   const [saveToAccount, setSaveToAccount] = useState(true);
   const [placing, setPlacing] = useState(false);
+  const paymentCompleted = useRef(false);
   const [error, setError] = useState('');
 
-  const shipping = subtotal >= 999 || subtotal === 0 ? 0 : 99;
+  const shipping = shippingForSubtotal(subtotal);
   const discount = coupon?.discount && subtotal > 0 ? Math.min(coupon.discount, subtotal) : 0;
   const total = subtotal - discount + shipping;
 
   useEffect(() => {
-    api('/payments/config').then((c) => setRazorpayEnabled(c.enabled));
+    api('/payments/config').then((c) => setRazorpayEnabled(c.enabled)).catch(() => setError('Could not load payment settings. Please refresh to retry.'));
   }, []);
 
   useEffect(() => {
@@ -51,7 +54,7 @@ export default function CheckoutPage() {
       navigate('/login', { state: { from: '/checkout' } });
       return;
     }
-    if (!items.length) {
+    if (!items.length && !paymentCompleted.current) {
       navigate('/cart');
       return;
     }
@@ -115,6 +118,7 @@ export default function CheckoutPage() {
     const shippingAddress = getShippingAddress();
     return {
       items: items.map((i) => ({ productId: i.productId, ...(i.variationId ? { variationId: i.variationId } : {}), quantity: i.quantity })),
+      expectedShipping: shipping,
       shippingAddress,
       customerName: user.name,
       customerEmail: user.email,
@@ -159,6 +163,14 @@ export default function CheckoutPage() {
         name: user.name,
         email: user.email,
         phone: shippingAddress.phone || user.phone,
+        onDismiss: () => {
+          setError('Payment cancelled. Your cart is saved.');
+          setPlacing(false);
+        },
+        onFailure: (message) => {
+          setError(message);
+          setPlacing(false);
+        },
         onSuccess: async (response) => {
           try {
             const { order } = await api('/payments/razorpay/verify', {
@@ -170,6 +182,7 @@ export default function CheckoutPage() {
                 razorpaySignature: response.razorpay_signature,
               }),
             });
+            paymentCompleted.current = true;
             clearCart();
             navigate('/order-success', { state: { orderNumber: order.orderNumber, total: order.total } });
           } catch (err) {
@@ -179,7 +192,6 @@ export default function CheckoutPage() {
           }
         },
       });
-      setPlacing(false);
     } catch (err) {
       setError(err.message);
       setPlacing(false);

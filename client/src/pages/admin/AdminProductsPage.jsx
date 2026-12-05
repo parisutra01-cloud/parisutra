@@ -356,7 +356,7 @@ export default function AdminProductsPage() {
                     <td className="py-3 px-3 font-semibold text-[#2C1E21] whitespace-nowrap">{formatPrice(p.price)} / {p.unit}</td>
                     <td className="py-3 px-3 font-bold">
                       <span className={level === 'out' ? 'text-[#C92A52]' : level === 'low' ? 'text-[#D98218]' : 'text-[#1D8852]'}>
-                        {p.trackStock === false ? 'Not tracked' : p.stock}
+                        {p.trackStock === false ? 'Not tracked' : `${p.stock} ${p.unit || ''}`.trim()}
                       </span>
                       {level === 'low' && <span className="ml-1.5 text-[10.5px] font-semibold text-[#D98218]">Low</span>}
                       {level === 'out' && <span className="ml-1.5 text-[10.5px] font-semibold text-[#C92A52]">Out</span>}

@@ -1,11 +1,11 @@
+import { useShippingSettings } from '../../context/StoreSettingsContext.jsx';
 import { useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getCartItemKey, useCart } from '../../context/CartContext.jsx';
 import { formatPrice, unitLabel } from '../../utils/format.js';
 
-const FREE_SHIPPING_THRESHOLD = 999;
-
 export default function CartDrawer() {
+  const { shippingForSubtotal } = useShippingSettings();
   const { items, count, subtotal, isCartOpen, closeCart, updateQuantity, removeItem, coupon } = useCart();
   const navigate = useNavigate();
   const drawerRef = useRef(null);
@@ -35,7 +35,7 @@ export default function CartDrawer() {
   if (!isCartOpen) return null;
 
   const discountAmount = coupon?.discount ? Math.min(coupon.discount, subtotal) : 0;
-  const estimatedShipping = subtotal >= FREE_SHIPPING_THRESHOLD || subtotal === 0 ? 0 : 99;
+  const estimatedShipping = shippingForSubtotal(subtotal);
   const estimatedTotal = Math.max(0, subtotal - discountAmount + estimatedShipping);
 
   const handleCheckout = () => {
@@ -172,7 +172,10 @@ export default function CartDrawer() {
                           <button
                             type="button"
                             onClick={() => updateQuantity(getCartItemKey(item), item.quantity + 1)}
-                            disabled={item.variantStock != null && Number.isFinite(Number(item.variantStock)) && item.variationId && item.quantity >= Number(item.variantStock)}
+                            disabled={(() => {
+                              const cap = item.maxStock ?? (item.variationId ? item.variantStock : null);
+                              return cap != null && Number.isFinite(Number(cap)) && item.quantity >= Number(cap);
+                            })()}
                             className="flex h-7 w-7 items-center justify-center text-xs font-bold text-neutral-600 hover:bg-neutral-200/60 rounded-r-lg transition disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             +

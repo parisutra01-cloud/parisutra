@@ -70,7 +70,7 @@ router.post('/addresses', async (req, res) => {
     user.addresses.forEach((a) => {
       a.isDefault = false;
     });
-  }
+  } 
   user.addresses.push(addr);
   if (user.addresses.length === 1) user.addresses[0].isDefault = true;
   await user.save();
