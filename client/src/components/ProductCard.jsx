@@ -10,7 +10,7 @@ export default function ProductCard({ product, variant = 'default' }) {
   const { isWishlisted, toggleWishlist } = useWishlist();
   const wished = isWishlisted(product);
   const image = product.images?.find((i) => i.isMain)?.url || product.images?.[0]?.url || '/images/product-1.jpg';
-  const rating = product.rating ?? 4.8;
+  const rating = product.rating ?? 0;
   const isHome = variant === 'home';
 
   return (

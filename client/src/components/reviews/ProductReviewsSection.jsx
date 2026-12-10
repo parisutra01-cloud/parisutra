@@ -4,48 +4,17 @@ import { api } from '../../api/client.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import StarRating from '../StarRating.jsx';
 
-const INITIAL_FALLBACK_REVIEWS = [
-  {
-    _id: 'rev-sample-1',
-    customerName: 'Pooja Shah',
-    rating: 5,
-    title: 'Exquisite bridal latkan',
-    comment: 'The pearls and craftsmanship exceeded my expectations! Perfect match for my bridal lehenga.',
-    isVerifiedPurchase: true,
-    createdAt: '2026-10-16T10:24:00Z',
-    adminReply: {
-      text: 'Thank you so much Pooja! We are delighted to hear it was a wonderful match for your special day.',
-    },
-  },
-  {
-    _id: 'rev-sample-2',
-    customerName: 'Neha Patel',
-    rating: 5,
-    title: 'Super fast delivery and top quality',
-    comment: 'Fabric lace was soft, intricate and exactly like the pictures. Will definitely buy more trims.',
-    isVerifiedPurchase: true,
-    createdAt: '2026-10-15T16:18:00Z',
-  },
-  {
-    _id: 'rev-sample-3',
-    customerName: 'Riya Mehta',
-    rating: 4,
-    title: 'Vibrant and neat finishing',
-    comment: 'Colors are vibrant and border finishing is very clean. Highly recommended for festive wear.',
-    isVerifiedPurchase: false,
-    createdAt: '2026-10-12T14:12:00Z',
-  },
-];
+const EMPTY_STATS = {
+  averageRating: 0, totalReviews: 0,
+  breakdown: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 },
+  recommendedPercent: 0,
+};
 
 export default function ProductReviewsSection({ productId, productSlug, productTitle }) {
   const { user } = useAuth();
   const [reviews, setReviews] = useState([]);
-  const [stats, setStats] = useState({
-    averageRating: 4.8,
-    totalReviews: 3,
-    breakdown: { 5: 2, 4: 1, 3: 0, 2: 0, 1: 0 },
-    recommendedPercent: 100,
-  });
+  const [stats, setStats] = useState(EMPTY_STATS);
+  const [reviewError, setReviewError] = useState('');
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [filterStar, setFilterStar] = useState(0); // 0 = all
@@ -78,21 +47,13 @@ export default function ProductReviewsSection({ productId, productSlug, productT
     try {
       setLoading(true);
       const data = await api(`/reviews/product/${targetIdentifier}`);
-      if (data?.reviews && data.reviews.length > 0) {
-        setReviews(data.reviews);
-        if (data.stats) setStats(data.stats);
-      } else {
-        // Use realistic fallback reviews so products always look established
-        setReviews(INITIAL_FALLBACK_REVIEWS);
-        setStats({
-          averageRating: 4.8,
-          totalReviews: 3,
-          breakdown: { 5: 2, 4: 1, 3: 0, 2: 0, 1: 0 },
-          recommendedPercent: 100,
-        });
-      }
+      setReviews(data.reviews || []);
+      setStats(data.stats || EMPTY_STATS);
+      setReviewError('');
     } catch {
-      setReviews(INITIAL_FALLBACK_REVIEWS);
+      setReviews([]);
+      setStats(EMPTY_STATS);
+      setReviewError('Reviews could not be loaded. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -175,7 +136,7 @@ export default function ProductReviewsSection({ productId, productSlug, productT
       });
 
       if (res.review) {
-        setReviews((prev) => [res.review, ...prev.filter((r) => !String(r._id).startsWith('rev-sample-'))]);
+        setReviews((prev) => [res.review, ...prev]);
         if (res.stats) setStats(res.stats);
       }
 
@@ -241,23 +202,24 @@ export default function ProductReviewsSection({ productId, productSlug, productT
             <span className="text-xs font-semibold tracking-wider uppercase text-maroon">Genuine Feedback</span>
           </div>
           <h2 className="mt-1 text-2xl font-serif font-bold text-neutral-900">Customer Reviews & Ratings</h2>
+          {reviewError && <p role="alert" className="mt-3 text-sm text-red-700">{reviewError}</p>}
 
           <div className="mt-6 flex items-baseline gap-4">
-            <span className="text-5xl font-serif font-bold text-neutral-900">{stats.averageRating.toFixed(1)}</span>
+            <span className="text-5xl font-serif font-bold text-neutral-900">{stats.totalReviews ? stats.averageRating.toFixed(1) : '—'}</span>
             <div>
-              <StarRating rating={stats.averageRating} size="md" />
+              <StarRating value={stats.averageRating} />
               <p className="mt-1 text-xs text-neutral-500">
-                Based on {stats.totalReviews} verified {stats.totalReviews === 1 ? 'review' : 'reviews'}
+                Based on {stats.totalReviews} published {stats.totalReviews === 1 ? 'review' : 'reviews'}
               </p>
             </div>
           </div>
 
-          <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800">
+          {stats.totalReviews > 0 && <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800">
             <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
               <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
             </svg>
             <span>{stats.recommendedPercent}% of customers recommend this product</span>
-          </div>
+          </div>}
 
           {/* Star Distribution Bars */}
           <div className="mt-6 space-y-2.5">
@@ -527,7 +489,7 @@ export default function ProductReviewsSection({ productId, productSlug, productT
                             )}
                           </div>
                           <div className="mt-1 flex items-center gap-2">
-                            <StarRating rating={rev.rating} size="sm" />
+                            <StarRating value={rev.rating} />
                             <span className="text-[11px] text-neutral-400">• {formatDate(rev.createdAt)}</span>
                           </div>
                         </div>

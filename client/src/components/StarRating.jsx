@@ -1,4 +1,4 @@
-export default function StarRating({ value = 4.8 }) {
+export default function StarRating({ value = 0 }) {
   const full = Math.round(value);
   return (
     <span className="inline-flex items-center gap-1.5 text-[11px]">

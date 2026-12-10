@@ -5,7 +5,7 @@ import { getCartItemKey, useCart } from '../../context/CartContext.jsx';
 import { formatPrice, unitLabel } from '../../utils/format.js';
 
 export default function CartDrawer() {
-  const { shippingForSubtotal } = useShippingSettings();
+  const { shippingForSubtotal, shippingReady, shippingMessage } = useShippingSettings();
   const { items, count, subtotal, isCartOpen, closeCart, updateQuantity, removeItem, coupon } = useCart();
   const navigate = useNavigate();
   const drawerRef = useRef(null);
@@ -39,6 +39,7 @@ export default function CartDrawer() {
   const estimatedTotal = Math.max(0, subtotal - discountAmount + estimatedShipping);
 
   const handleCheckout = () => {
+    if (!shippingReady) return;
     closeCart();
     navigate('/checkout');
   };
@@ -213,13 +214,13 @@ export default function CartDrawer() {
                 <div className="flex justify-between">
                   <span>Estimated Shipping</span>
                   <span className={estimatedShipping === 0 ? 'font-semibold text-emerald-700' : 'text-neutral-900'}>
-                    {estimatedShipping === 0 ? 'FREE' : formatPrice(estimatedShipping)}
+                    {shippingReady ? (estimatedShipping === 0 ? 'FREE' : formatPrice(estimatedShipping)) : shippingMessage}
                   </span>
                 </div>
 
                 <div className="flex justify-between border-t border-neutral-200/80 pt-2 text-sm font-bold text-neutral-900">
                   <span>Estimated Total</span>
-                  <span className="text-maroon">{formatPrice(estimatedTotal)}</span>
+                  <span className="text-maroon">{shippingReady ? formatPrice(estimatedTotal) : '—'}</span>
                 </div>
               </div>
 
@@ -228,6 +229,7 @@ export default function CartDrawer() {
                 <button
                   type="button"
                   onClick={handleCheckout}
+                  disabled={!shippingReady}
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-maroon py-3 text-xs font-bold uppercase tracking-wider text-white shadow-sm hover:bg-[#8E1029] transition"
                 >
                   Proceed to Checkout →

@@ -39,7 +39,7 @@ export default function HeroCarousel({ banners, fallback }) {
       <div
         className={`pointer-events-none absolute inset-0 bg-gradient-to-r ${
           isFinishingTouch(slide)
-            ? 'from-[#f7f1ea]/45 via-transparent to-transparent'
+            ? 'from-[#f7f1ea]/95 via-[#f7f1ea]/85 to-[#f7f1ea]/40 md:from-[#f7f1ea]/75 md:via-[#f7f1ea]/35 md:to-transparent'
             : 'from-[#f6efe6] from-[12%] via-[#f6efe6]/85 via-[42%] to-transparent'
         }`}
       />
@@ -56,7 +56,7 @@ export default function HeroCarousel({ banners, fallback }) {
               <br />
               Touch to
             </span>
-            <span className="-mt-1 block font-display text-[3.4rem] leading-none text-[#C4A15A] md:-mt-2 md:text-[4.6rem]">
+            <span className="-mt-1 block font-display text-[3.4rem] leading-none text-[#806025] md:-mt-2 md:text-[4.6rem]">
               Your Creations
             </span>
           </h1>

@@ -33,8 +33,8 @@ export async function syncProductRatingStats(productId) {
     },
   ]);
 
-  const stats = aggregateResult[0] || { avgRating: 4.8, reviewCount: 0 };
-  const roundedRating = stats.reviewCount > 0 ? Math.round(stats.avgRating * 10) / 10 : 4.8;
+  const stats = aggregateResult[0] || { avgRating: 0, reviewCount: 0 };
+  const roundedRating = stats.reviewCount > 0 ? Math.round(stats.avgRating * 10) / 10 : 0;
   const count = stats.reviewCount || 0;
 
   await Product.findByIdAndUpdate(productId, {
@@ -51,10 +51,10 @@ export async function syncProductRatingStats(productId) {
 export async function getProductReviewStats(productId) {
   if (!mongoose.isValidObjectId(productId)) {
     return {
-      averageRating: 4.8,
+      averageRating: 0,
       totalReviews: 0,
       breakdown: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 },
-      recommendedPercent: 100,
+      recommendedPercent: 0,
     };
   }
 
@@ -73,8 +73,8 @@ export async function getProductReviewStats(productId) {
     if (r.rating >= 4) recommendedCount += 1;
   }
 
-  const averageRating = totalReviews > 0 ? Math.round((sum / totalReviews) * 10) / 10 : 4.8;
-  const recommendedPercent = totalReviews > 0 ? Math.round((recommendedCount / totalReviews) * 100) : 100;
+  const averageRating = totalReviews > 0 ? Math.round((sum / totalReviews) * 10) / 10 : 0;
+  const recommendedPercent = totalReviews > 0 ? Math.round((recommendedCount / totalReviews) * 100) : 0;
 
   return {
     averageRating,
@@ -260,7 +260,7 @@ export async function getReviewsForProduct(idOrSlug, { page = 1, limit = 10, sta
   if (!product) {
     return {
       reviews: [],
-      stats: { averageRating: 4.8, totalReviews: 0, breakdown: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 }, recommendedPercent: 100 },
+      stats: { averageRating: 0, totalReviews: 0, breakdown: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 }, recommendedPercent: 0 },
       page: 1,
       totalPages: 0,
       totalCount: 0,
@@ -357,4 +357,19 @@ export async function getAdminReviews({
     totalPages: Math.ceil(totalCount / limitNum) || 1,
     totalCount,
   };
+}
+
+/** Public statistics come from published reviews. Stored historical fields are preserved. */
+export async function withPublishedReviewStats(products) {
+  if (!products.length) return [];
+  const rows = await Review.aggregate([
+    { $match: { product: { $in: products.map((p) => p._id) }, status: 'published' } },
+    { $group: { _id: '$product', rating: { $avg: '$rating' }, reviewCount: { $sum: 1 } } },
+  ]);
+  const byProduct = new Map(rows.map((row) => [String(row._id), row]));
+  return products.map((product) => {
+    const data = product.toObject ? product.toObject() : product;
+    const stats = byProduct.get(String(data._id));
+    return { ...data, rating: stats ? Math.round(stats.rating * 10) / 10 : 0, reviewCount: stats?.reviewCount || 0 };
+  });
 }

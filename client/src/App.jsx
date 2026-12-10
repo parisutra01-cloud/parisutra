@@ -83,6 +83,7 @@ export default function App() {
         <Route path="blog/:slug" element={<BlogPostPage />} />
         <Route path="policies/:slug" element={<PolicyPage />} />
         <Route path="wholesale" element={<WholesalePage />} />
+        <Route path="*" element={<section className="mx-auto max-w-3xl px-6 py-20 text-center"><h1 className="font-serif text-4xl text-maroon">Page not found</h1><p className="mt-4">This page could not be found. Check the address or return to the shop.</p><a href="/" className="btn-primary mt-6 inline-block">Return to shop</a></section>} />
 
         <Route element={<AccountLayout />}>
           <Route path="account" element={<AccountDashboardPage />} />

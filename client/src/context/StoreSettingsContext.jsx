@@ -5,13 +5,19 @@ const StoreSettingsContext = createContext({ settings: {}, designImages: {} });
 
 export function StoreSettingsProvider({ children }) {
   const [settings, setSettings] = useState({});
+  const [settingsLoading, setSettingsLoading] = useState(true);
+  const [settingsError, setSettingsError] = useState(false);
   const [designImages, setDesignImages] = useState({});
 
   useEffect(() => {
     let active = true;
     api('/cms/public/settings', { cache: 'no-store' })
-      .then(({ settings: saved }) => { if (active && saved) setSettings(saved); })
-      .catch(() => {});
+      .then(({ settings: saved }) => {
+        if (!saved || !Number.isFinite(saved.shippingFee) || !Number.isFinite(saved.freeShippingThreshold)) throw new Error('Invalid settings');
+        if (active) { setSettings(saved); setSettingsError(false); }
+      })
+      .catch(() => { if (active) setSettingsError(true); })
+      .finally(() => { if (active) setSettingsLoading(false); });
     api('/cms/public/design-images', { cache: 'no-store' })
       .then(({ items = [] }) => {
         if (active) setDesignImages(Object.fromEntries(items.map((item) => [item.sourcePath, item.imageUrl])));
@@ -61,7 +67,7 @@ export function StoreSettingsProvider({ children }) {
     return () => observer.disconnect();
   }, [designImages]);
 
-  return <StoreSettingsContext.Provider value={{ settings, designImages }}>{children}</StoreSettingsContext.Provider>;
+  return <StoreSettingsContext.Provider value={{ settings, designImages, settingsLoading, settingsError }}>{children}</StoreSettingsContext.Provider>;
 }
 
 export function useStoreSettings() {
@@ -69,12 +75,16 @@ export function useStoreSettings() {
 }
 
 export function useShippingSettings() {
-  const { shippingFee = 99, freeShippingThreshold = 999 } = useStoreSettings();
+  const { settings, settingsLoading, settingsError } = useContext(StoreSettingsContext);
+  const { shippingFee, freeShippingThreshold } = settings;
+  const shippingReady = !settingsLoading && !settingsError;
+  const shippingMessage = settingsError ? 'Shipping unavailable. Please reload to retry.' : 'Calculating shipping…';
   const freeShippingMessage = shippingFee === 0 || freeShippingThreshold === 0
     ? 'Free shipping on all orders'
     : `Free shipping on orders of ₹${freeShippingThreshold} or more`;
   return {
-    freeShippingMessage,
+    shippingReady, shippingMessage,
+    freeShippingMessage: shippingReady ? freeShippingMessage : 'Shipping calculated at checkout',
     shippingForSubtotal: (subtotal) => subtotal === 0 || subtotal >= freeShippingThreshold ? 0 : shippingFee,
   };
 }

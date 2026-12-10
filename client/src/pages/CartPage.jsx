@@ -7,68 +7,7 @@ import { useWishlist } from '../context/WishlistContext.jsx';
 import CouponApply from '../components/CouponApply.jsx';
 import { api } from '../api/client.js';
 
-const YOU_MAY_ALSO_LIKE = [
-  {
-    _id: 'rec-1',
-    slug: 'mirror-work-border',
-    title: 'Mirror Work Gold Lace',
-    size: '3 cm',
-    price: 310,
-    unit: 'Meter',
-    rating: 4.8,
-    reviewCount: 74,
-    image: '/images/product-7.jpg',
-    images: [{ url: '/images/product-7.jpg', isMain: true }],
-  },
-  {
-    _id: 'rec-2',
-    slug: 'pearl-beaded-fringe-trim',
-    title: 'Golden Tassel Fringe Trim',
-    size: '6 cm',
-    price: 450,
-    unit: 'Meter',
-    rating: 4.9,
-    reviewCount: 60,
-    image: '/images/provided-crystal-fringe.jpg',
-    images: [{ url: '/images/provided-crystal-fringe.jpg', isMain: true }],
-  },
-  {
-    _id: 'rec-3',
-    slug: 'multi-thread-embroidered-border',
-    title: 'Multicolor Embroidered Lace',
-    size: '4 cm',
-    price: 280,
-    unit: 'Meter',
-    rating: 4.7,
-    reviewCount: 49,
-    image: '/images/product-3.jpg',
-    images: [{ url: '/images/product-3.jpg', isMain: true }],
-  },
-  {
-    _id: 'rec-4',
-    slug: 'golden-gota-patti-lace',
-    title: 'Gota Patti Lace',
-    size: '2.5 cm',
-    price: 270,
-    unit: 'Meter',
-    rating: 4.8,
-    reviewCount: 63,
-    image: '/images/product-6.jpg',
-    images: [{ url: '/images/product-6.jpg', isMain: true }],
-  },
-  {
-    _id: 'rec-5',
-    slug: 'kundan-latkan',
-    title: 'Kundan Latkan',
-    size: '1 Piece',
-    price: 320,
-    unit: 'Piece',
-    rating: 4.7,
-    reviewCount: 39,
-    image: '/images/product-8.jpg',
-    images: [{ url: '/images/product-8.jpg', isMain: true }],
-  },
-];
+
 
 function BotanicalLineart({ className }) {
   return (
@@ -84,7 +23,7 @@ function BotanicalLineart({ className }) {
   );
 }
 
-function StarRow({ rating = 4.8, count = 80 }) {
+function StarRow({ rating = 0, count = 0 }) {
   return (
     <div className="mt-1 flex items-center gap-1">
       <div className="flex items-center text-[#D49A1A]">
@@ -107,13 +46,24 @@ function StarRow({ rating = 4.8, count = 80 }) {
 }
 
 export default function CartPage() {
-  const { shippingForSubtotal } = useShippingSettings();
+  const { shippingForSubtotal, shippingReady, shippingMessage } = useShippingSettings();
   const { items, updateQuantity, removeItem, clearCart, addItem, setItems, coupon, setCoupon, clearCoupon } = useCart();
   const { user } = useAuth();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const navigate = useNavigate();
 
   // Keep track of selected items (all selected by default)
+  const [recommendations, setRecommendations] = useState([]);
+  useEffect(() => {
+    let active = true;
+    api('/products?inStock=true&limit=5').then(({ products = [] }) => {
+      if (active) setRecommendations(products.map((p) => ({
+        ...p, image: p.images?.find((i) => i.isMain)?.url || p.images?.[0]?.url,
+        size: p.variations?.[0]?.attributes?.width || '',
+      })));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   const [selectedIds, setSelectedIds] = useState(() => new Set(items.map(getCartItemKey)));
 
   useEffect(() => {
@@ -197,6 +147,7 @@ export default function CartPage() {
   }, [selectedSubtotal, coupon?.code]);
 
   const checkout = () => {
+    if (!shippingReady) return;
     if (!user) {
       navigate('/login', { state: { from: '/checkout' } });
       return;
@@ -330,7 +281,7 @@ export default function CartPage() {
                           <p className="mt-1 text-xs font-bold text-maroon sm:text-sm">
                             ₹{item.price} / {unitStr}
                           </p>
-                          <StarRow rating={item.rating || 4.8} count={item.reviewCount || 82} />
+                          <StarRow rating={item.rating ?? 0} count={item.reviewCount ?? 0} />
                         </div>
 
                         {/* Quantity Box + Unit Label */}
@@ -428,8 +379,8 @@ export default function CartPage() {
               <div className="flex items-center justify-between text-neutral-700">
                 <dt>Shipping Charges</dt>
                 <dd className="flex items-center gap-1.5">
-                  <span className="text-neutral-600">₹{shipping}</span>
-                  {shipping === 0 && (
+                  <span className="text-neutral-600">{shippingReady ? `₹${shipping}` : shippingMessage}</span>
+                  {shippingReady && shipping === 0 && (
                     <span className="rounded bg-[#D7EEDB] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#2E6F40]">
                       FREE
                     </span>
@@ -448,7 +399,7 @@ export default function CartPage() {
                 <div className="flex items-baseline justify-between">
                   <dt className="text-sm font-semibold text-maroon">Total Amount</dt>
                   <dd className="font-serif text-2xl font-bold text-maroon">
-                    ₹{total.toLocaleString('en-IN')}
+                    {shippingReady ? `₹${total.toLocaleString('en-IN')}` : '—'}
                   </dd>
                 </div>
                 <p className="mt-0.5 text-right text-[11px] text-neutral-500">
@@ -469,7 +420,7 @@ export default function CartPage() {
             {/* Primary Checkout Button */}
             <button
               type="button"
-              disabled={!selectedItems.length}
+              disabled={!selectedItems.length || !shippingReady}
               onClick={checkout}
               className="mt-5 flex w-full items-center justify-center gap-2 rounded-md bg-maroon py-3 text-xs font-semibold tracking-wide text-white shadow-xs transition hover:bg-maroon-dark disabled:opacity-50 sm:text-sm"
             >
@@ -490,7 +441,7 @@ export default function CartPage() {
             {/* Secondary Razorpay Button */}
             <button
               type="button"
-              disabled={!selectedItems.length}
+              disabled={!selectedItems.length || !shippingReady}
               onClick={checkout}
               className="flex w-full items-center justify-center gap-1.5 rounded-md border border-neutral-200 bg-white py-2.5 text-xs font-semibold text-neutral-700 shadow-2xs transition hover:border-maroon disabled:opacity-50"
             >
@@ -572,7 +523,7 @@ export default function CartPage() {
 
         <div className="relative mt-5">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-            {YOU_MAY_ALSO_LIKE.map((product) => {
+            {recommendations.map((product) => {
               const wished = isWishlisted(product._id);
               return (
                 <article
@@ -613,7 +564,7 @@ export default function CartPage() {
                       >
                         {product.title}
                       </Link>
-                      <p className="text-[11px] text-neutral-500">({product.size})</p>
+                      {product.size && <p className="text-[11px] text-neutral-500">({product.size})</p>}
                       <p className="mt-1 text-xs font-bold text-maroon sm:text-sm">
                         ₹{product.price} / {product.unit}
                       </p>
@@ -622,7 +573,7 @@ export default function CartPage() {
 
                     <button
                       type="button"
-                      onClick={() => addItem(product, 1)}
+                      onClick={() => (product.variations?.some((v) => v.isActive !== false) ? navigate(`/product/${product.slug}`) : addItem(product, 1))}
                       className="mt-3 flex w-full items-center justify-center gap-1.5 rounded bg-maroon py-2 text-xs font-medium text-white transition hover:bg-maroon-dark active:scale-[0.99]"
                     >
                       <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8">

@@ -1,3 +1,4 @@
+import sitemapRoutes from './routes/sitemap.js';
 import express from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
@@ -75,6 +76,7 @@ app.use(async (req, res, next) => {
   }
 });
 
+app.use('/api', sitemapRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/products', productRoutes);

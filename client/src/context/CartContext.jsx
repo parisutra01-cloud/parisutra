@@ -127,6 +127,8 @@ export function CartProvider({ children }) {
         if (updatedQty < 1) return prev;
         next[idx] = {
           ...next[idx],
+          rating: product.rating ?? 0,
+          reviewCount: product.reviewCount ?? 0,
           quantity: updatedQty,
           ...(trackStock ? { maxStock: maxQuantity, ...(variationId ? { variantStock: maxQuantity } : {}) } : {}),
         };
@@ -155,8 +157,8 @@ export function CartProvider({ children }) {
           size: product.size || '3 cm',
           price: variation ? variation.price : product.price,
           unit: product.unit || 'Meter',
-          rating: product.rating || 4.8,
-          reviewCount: product.reviewCount || 64,
+          rating: product.rating ?? 0,
+          reviewCount: product.reviewCount ?? 0,
           image,
           quantity: safeQuantity,
         },

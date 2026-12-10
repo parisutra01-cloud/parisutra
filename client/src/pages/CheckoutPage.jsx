@@ -19,7 +19,7 @@ const INDIAN_STATES = [
 ];
 
 export default function CheckoutPage() {
-  const { shippingForSubtotal } = useShippingSettings();
+  const { shippingForSubtotal, shippingReady, shippingMessage } = useShippingSettings();
   const { user } = useAuth();
   const { items, subtotal, clearCart, coupon, setCoupon, clearCoupon } = useCart();
   const navigate = useNavigate();
@@ -199,6 +199,7 @@ export default function CheckoutPage() {
   };
 
   const placeOrder = () => {
+    if (!shippingReady) return;
     if (!razorpayEnabled) {
       setError('Online payment is not configured, so checkout is temporarily unavailable. Your cart has been kept.');
       return;
@@ -456,20 +457,20 @@ export default function CheckoutPage() {
           </div>
           <dl className="mt-4 space-y-2 border-t pt-4 text-sm">
             <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatPrice(subtotal)}</dd></div>
-            <div className="flex justify-between"><dt>Shipping</dt><dd>{shipping === 0 ? 'FREE' : formatPrice(shipping)}</dd></div>
+            <div className="flex justify-between"><dt>Shipping</dt><dd>{shippingReady ? (shipping === 0 ? 'FREE' : formatPrice(shipping)) : shippingMessage}</dd></div>
             {discount > 0 && (
               <div className="flex justify-between text-emerald-800">
                 <dt>Coupon ({coupon.code})</dt>
                 <dd>−{formatPrice(discount)}</dd>
               </div>
             )}
-            <div className="flex justify-between font-semibold text-maroon"><dt>Total</dt><dd>{formatPrice(total)}</dd></div>
+            <div className="flex justify-between font-semibold text-maroon"><dt>Total</dt><dd>{shippingReady ? formatPrice(total) : '—'}</dd></div>
           </dl>
           {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
           <button
             type="button"
             className="btn-primary mt-6 w-full"
-            disabled={placing || !razorpayEnabled}
+            disabled={placing || !razorpayEnabled || !shippingReady}
             onClick={placeOrder}
           >
             {placing ? 'Processing payment…' : razorpayEnabled ? 'Pay online' : 'Online payment unavailable'}

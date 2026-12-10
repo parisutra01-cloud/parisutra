@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { withPublishedReviewStats } from '../services/reviewService.js';
 import { asyncRouter } from '../utils/asyncRouter.js';
 import { Product } from '../models/Product.js';
 import { Category } from '../models/Category.js';
@@ -107,7 +108,7 @@ router.get('/', async (req, res) => {
   ]);
 
   res.json({
-    products,
+    products: await withPublishedReviewStats(products),
     pagination: { page, limit, total, pages: Math.ceil(total / limit) },
   });
 });
@@ -117,7 +118,7 @@ router.get('/slug/:slug', async (req, res) => {
     .select(PUBLIC_PROJECTION)
     .populate('category', 'name slug');
   if (!product) return res.status(404).json({ message: 'Product not found' });
-  res.json({ product });
+  res.json({ product: (await withPublishedReviewStats([product]))[0] });
 });
 
 // ——— Admin ———
